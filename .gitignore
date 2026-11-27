@@ -1,0 +1,40 @@
+# OS files
+.DS_Store
+._*
+Thumbs.db
+Desktop.ini
+
+# IDEs and editors
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Claude Code: personal local settings (shared commands/skills stay tracked)
+.claude/settings.local.json
+
+# Secrets and local environment (keep a committed .env.example as a template)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+service-account*.json
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+
+# Logs and temporary files
+*.log
+npm-debug.log*
+logs/
+tmp/
+*.tmp
+
+# Generated PDF exports of docs (built locally to send to the client)
+*.pdf
