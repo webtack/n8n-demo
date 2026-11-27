@@ -1,0 +1,37 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts must be written in English.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Chat with the owner is in Ukrainian; chat is not documentation.
+  Literal strings that code or tests match verbatim keep their original form inside quotes.
+  Research the code, project docs and main specs before asking the owner; ask only about
+  decisions that cannot be derived from them (product behaviour, priorities).
+  Statements about behaviour rest on code or documentation that was read; mark anything
+  unconfirmed as such.
+  Full working rules: CLAUDE.md in the project root.
+
+# Per-artifact rules
+rules:
+  specs:
+    - Specs describe behaviour only; code-comment and documentation conventions are not spec requirements.
+  tasks:
+    - Every task that adds or changes public code includes English comments and JSDoc/PHPDoc (with @example where usage is not obvious) and states it in its verification.
+    - Every task group that changes public behaviour updates the matching docs itself; do not defer documentation to a final group.
+    - 'Docs means docs/: it explains what the project is and how to use it, with the needed instructions and concrete examples. A task that changes what a user does or sees updates the matching docs/ page and its examples (docs/README.md is the entry point).'
+    - Each task's verification runs only the tests of the changed area (a test path or a name filter); the whole suite only for project-wide changes (schema/migrations, shared test helpers and fixtures, test configuration, dependencies, global middleware, providers, configuration, authentication).
+
+# Per-operation guidance
+operations:
+  apply:
+    guidance:
+      - Before marking a task done, check that its code is commented and its docs are updated.
+      - Run only the tests of the changed area; for shared code find the consumers with grep.
+      - At the end, report which tests ran and why the rest was skipped.
+      - Do not stage or commit; commit only when the owner explicitly asks.
+  archive:
+    guidance:
+      - Sync delta specs to the main specs without asking for confirmation (equivalent to "Sync now"); still verify the main specs match the deltas. Ask only if a capability is sync-blocked.
+      - Commit the result (synced specs, the moved change, refreshed history/docs) without asking, using Conventional Commits, e.g. "docs(openspec): archive <change>".
+      - Never add Co-Authored-By or any other attribution or "Generated with" line to commit messages.

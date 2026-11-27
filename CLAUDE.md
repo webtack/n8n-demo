@@ -1,0 +1,54 @@
+# clinic-n8n — working rules
+
+These rules apply to this project. They are a local copy of the owner's global working rules (copied 2026-11-27, without the Hostinger hosting and domain mail sections), so the project carries them on its own. OpenSpec-specific rules are also encoded in `openspec/config.yaml`, which feeds them into artifact generation.
+
+## Project
+
+- Project: `clinic-n8n`. Purpose, stack, hosting and integrations are not documented yet.
+
+## Language
+
+- Chat with the owner is in Ukrainian.
+- All documentation is English: `docs/`, README files, OpenSpec artifacts (proposal, design, tasks, delta and main specs), code comments and JSDoc/PHPDoc. Chat is not documentation.
+- Literal strings that code or tests match verbatim keep their original form inside quotes.
+
+## No assumptions
+
+- Research first (the code, the project docs, the OpenSpec specs), and only then ask the owner.
+- A statement about behaviour rests on code or documentation that was read; mark anything unconfirmed as such.
+- Ask the owner only about decisions that cannot be derived from the code (product behaviour, priorities).
+
+## Tests
+
+- Run only the tests of the area you changed (a test path or a name filter); for shared code find the consumers with `grep`.
+- Run the whole suite only for changes that affect the whole project (schema/migrations, shared test helpers and fixtures, test configuration, dependencies, global middleware, providers, configuration, authentication).
+- At the end of a task, report which tests ran and why the rest was skipped.
+
+## Code comments and docs
+
+- Public code that is added or changed gets English comments and JSDoc/PHPDoc, with `@example` where usage is not obvious.
+- A change to public behaviour updates its documentation in the same change, not in a later "docs" step.
+
+## Project documentation (`docs/`)
+
+- `docs/` describes the project and how to use it: a reader who knows nothing about it can read `docs/` and understand what the project is, what it does and how to use it.
+- It holds the instructions needed to use the project (setup, configuration, running, everyday use) with concrete examples for each.
+- `docs/README.md` is the entry point: a short overview of the project and links to the other documents.
+- Write for the reader who uses the project, not for the one who wrote it; describe what exists and works now, not plans (plans live in OpenSpec changes).
+- When a change adds or changes something a user does or sees, its `docs/` page and examples are updated in the same change.
+
+## OpenSpec (in projects that use it)
+
+- Behaviour is specified with OpenSpec: proposal, specs, design and tasks per change; main specs in `openspec/specs/`, archived changes in `openspec/changes/archive/`.
+- Specs describe behaviour only; code-comment and documentation conventions are not spec requirements.
+- Every task that adds or changes public code includes comments/JSDoc/PHPDoc and states it in its verification.
+- Every task group that changes public behaviour updates the matching docs itself instead of deferring documentation to a final group.
+- Before marking a task done, check that its code is commented and its docs are updated.
+- On archive, sync delta specs to the main specs without asking for confirmation (equivalent to "Sync now"); still verify the main specs match the deltas. Ask only if a capability is sync-blocked.
+- Archiving a change commits the result (synced specs, the moved change, refreshed history/docs) without asking for confirmation, using Conventional Commits (e.g. `docs(openspec): archive <change>`).
+
+## Git
+
+- Commit only when the owner explicitly asks. Do not stage or commit automatically. The only exception is an OpenSpec archive, which commits on its own (see above).
+- Use Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `docs(openspec): ...`), matching the scopes already used in the project history.
+- Never add `Co-Authored-By` or any other attribution or "Generated with" line to commit messages or pull request descriptions.
