@@ -38,3 +38,4 @@ tmp/
 
 # Generated PDF exports of docs (built locally to send to the client)
 *.pdf
+*.xlsx
