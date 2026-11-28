@@ -14,6 +14,9 @@ Desktop.ini
 # Claude Code: personal local settings (shared commands/skills stay tracked)
 .claude/settings.local.json
 
+# Local MCP server config (n8n URL and token come from environment variables)
+.mcp.json
+
 # Secrets and local environment (keep a committed .env.example as a template)
 .env
 .env.*
