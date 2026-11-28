@@ -1,5 +1,5 @@
 {
-  "name": "Clinic (learning: draft confirmation by button)",
+  "name": "Clinic (learning: LLM parsing + draft confirmation by button)",
   "nodes": [
     {
       "parameters": { "updates": ["message", "callback_query"], "additionalFields": {} },
@@ -49,17 +49,6 @@
       "typeVersion": 2.4,
       "position": [272, 224],
       "name": "is start"
-    },
-    {
-      "parameters": {
-        "chatId": "={{ $json.message.chat.id }}",
-        "text": "=Ви писали:  {{ $json.message.text }}",
-        "additionalFields": { "appendAttribution": false }
-      },
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [464, 320],
-      "name": "Send a text message"
     },
     {
       "parameters": {
@@ -211,6 +200,83 @@
       "typeVersion": 1.2,
       "position": [1136, 0],
       "name": "Send already processed"
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "mode": "id", "value": "gpt-6-luna" },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [560, 576],
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.message.text }}",
+        "schemaType": "fromAttributes",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "client_name",
+              "type": "string",
+              "required": false,
+              "description": "Client name and surname. ALWAYS convert to the nominative case (dictionary form), even if the message uses another case. Examples: \"Іваненка\" -> \"Іваненко\", \"Петренко Ірину\" -> \"Петренко Ірина\", \"Мельник Олену\" -> \"Мельник Олена\". Keep the original spelling otherwise. Omit if absent."
+            },
+            { "name": "procedure", "type": "string", "required": false, "description": "Name of the procedure or service requested. Omit if absent." },
+            { "name": "date", "type": "string", "required": false, "description": "Appointment date as YYYY-MM-DD. Resolve relative words (today, tomorrow, day after tomorrow, weekday names) using today's date from the instructions. Omit if absent." },
+            { "name": "time", "type": "string", "required": false, "description": "Appointment time as HH:mm in 24-hour format. Omit if absent." },
+            {
+              "name": "doctor",
+              "type": "string",
+              "required": false,
+              "description": "Doctor surname if the message asks for a specific one. ALWAYS convert to the nominative case, e.g. \"Коваля\" -> \"Коваль\", \"доктору Шевчуку\" -> \"Шевчук\". Omit titles such as \"доктор\". Omit if absent."
+            }
+          ]
+        },
+        "options": {
+          "systemPromptTemplate": "=You extract appointment booking details from a clinic administrator's message (Ukrainian or Russian). Today is {{ $now.format('yyyy-MM-dd') }}, {{ $now.format('cccc') }}. Only extract what is stated; if a value is not stated, omit it. Never guess. Person names (client and doctor) must always be returned in the nominative case, even when the message declines them."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [464, 432],
+      "name": "Extract booking"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": { "__rl": true, "mode": "list", "value": "REPLACE_WITH_YOUR_DOCTORS_TABLE", "cachedResultName": "doctors" },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [688, 416],
+      "name": "Get doctors",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Match the extracted doctor/client against the `doctors` data table.\n// Input: all rows of `doctors` (name, aliases). The extractor output is read from \"Extract booking\".\nconst extracted = $('Extract booking').first().json.output || {};\nconst doctors = $input.all().map(i => i.json).filter(d => d.name);\n\n// Lowercase, drop apostrophes/dots, collapse spaces.\nconst norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/[’'`ʼ.]/g, '').split(' ').filter(Boolean).join(' ');\n\n// Return the canonical doctor name if text equals a name/alias or contains a token that does.\nconst findDoctor = (text) => {\n  const t = norm(text);\n  if (!t) return null;\n  const tokens = t.split(' ');\n  for (const d of doctors) {\n    const names = [d.name].concat(String(d.aliases || '').split(',')).map(norm).filter(Boolean);\n    if (names.includes(t) || tokens.some(tok => names.includes(tok))) return d.name;\n  }\n  return null;\n};\n\nlet client = extracted.client_name || null;\nlet doctorText = extracted.doctor || null;\nlet doctor = null;\nlet status = 'none';\nlet note = '';\n\nif (doctorText) {\n  doctor = findDoctor(doctorText);\n  if (doctor) {\n    status = 'known';\n  } else if (!client) {\n    // A name that is not a doctor and no client yet: treat it as the client.\n    client = doctorText;\n    doctorText = null;\n    note = 'moved to client: not in the doctors list';\n  } else {\n    status = 'unknown';\n    note = '\"' + doctorText + '\" is not in the doctors list';\n  }\n} else if (client && findDoctor(client)) {\n  // The extractor put a known doctor into the client field.\n  doctor = findDoctor(client);\n  client = null;\n  status = 'known';\n  note = 'moved to doctor: matched the doctors list';\n}\n\nreturn [{ json: {\n  client_name: client,\n  procedure: extracted.procedure || null,\n  date: extracted.date || null,\n  time: extracted.time || null,\n  doctor: doctor || doctorText,\n  doctor_status: status,\n  note: note,\n} }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [912, 416],
+      "name": "Match doctor"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Розібрано:\nКлієнт: {{ $json.client_name || '—' }}\nПроцедура: {{ $json.procedure || '—' }}\nДата: {{ $json.date || '—' }}\nЧас: {{ $json.time || '—' }}\nЛікар: {{ $json.doctor ? $json.doctor + ($json.doctor_status === 'known' ? ' ✓' : ' ⚠ немає в списку') : '—' }}{{ $json.note ? '\\n(' + $json.note + ')' : '' }}",
+        "additionalFields": { "appendAttribution": false }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1136, 416],
+      "name": "Send parsed"
     }
   ],
   "connections": {
@@ -224,7 +290,7 @@
     "is start": {
       "main": [
         [{ "node": "Save draft", "type": "main", "index": 0 }],
-        [{ "node": "Send a text message", "type": "main", "index": 0 }]
+        [{ "node": "Extract booking", "type": "main", "index": 0 }]
       ]
     },
     "Save draft": { "main": [[{ "node": "Send a text message1", "type": "main", "index": 0 }]] },
@@ -237,7 +303,11 @@
         [{ "node": "Send already processed", "type": "main", "index": 0 }]
       ]
     },
-    "Update draft": { "main": [[{ "node": "Send result", "type": "main", "index": 0 }]] }
+    "Update draft": { "main": [[{ "node": "Send result", "type": "main", "index": 0 }]] },
+    "OpenAI Chat Model": { "ai_languageModel": [[{ "node": "Extract booking", "type": "ai_languageModel", "index": 0 }]] },
+    "Extract booking": { "main": [[{ "node": "Get doctors", "type": "main", "index": 0 }]] },
+    "Get doctors": { "main": [[{ "node": "Match doctor", "type": "main", "index": 0 }]] },
+    "Match doctor": { "main": [[{ "node": "Send parsed", "type": "main", "index": 0 }]] }
   },
   "settings": { "executionOrder": "v1" }
 }
