@@ -1,0 +1,243 @@
+{
+  "name": "Clinic (learning: draft confirmation by button)",
+  "nodes": [
+    {
+      "parameters": { "updates": ["message", "callback_query"], "additionalFields": {} },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [-160, 0],
+      "name": "Telegram Trigger"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+          "conditions": [
+            {
+              "id": "03962f69-3024-4732-b220-71ea8ee126e0",
+              "leftValue": "={{ $json.callback_query }}",
+              "rightValue": "",
+              "operator": { "type": "object", "operation": "exists", "singleValue": true }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [16, 0],
+      "name": "If button?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 4 },
+          "conditions": [
+            {
+              "id": "2272049d-fa84-4b25-b148-b800914d59ac",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/start",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [272, 224],
+      "name": "is start"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "=Ви писали:  {{ $json.message.text }}",
+        "additionalFields": { "appendAttribution": false }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [464, 320],
+      "name": "Send a text message"
+    },
+    {
+      "parameters": {
+        "dataTableId": { "__rl": true, "mode": "list", "value": "REPLACE_WITH_YOUR_DRAFTS_TABLE", "cachedResultName": "drafts" },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": { "text": "Масаж, 15:00", "status": "pending", "chat_id": "={{ $json.message.chat.id }}" },
+          "matchingColumns": ["text"],
+          "schema": [
+            { "id": "text", "displayName": "text", "required": false, "defaultMatch": false, "display": true, "type": "string", "readOnly": false, "removed": false },
+            { "id": "status", "displayName": "status", "required": false, "defaultMatch": false, "display": true, "type": "string", "readOnly": false, "removed": false },
+            { "id": "chat_id", "displayName": "chat_id", "required": false, "defaultMatch": false, "display": true, "type": "number", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [464, 128],
+      "name": "Save draft"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Підтвердити запис: {{ $json.text }}?",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  { "text": "Так", "additionalFields": { "callback_data": "=yes:{{ $json.id }}" } },
+                  { "text": "Ні", "additionalFields": { "callback_data": "=no:{{ $json.id }}" } }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": { "appendAttribution": false }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [688, 128],
+      "name": "Send a text message1"
+    },
+    {
+      "parameters": { "resource": "callback", "queryId": "={{ $json.callback_query.id }}", "additionalFields": {} },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [240, -96],
+      "name": "Answer Query a callback"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1b2c3d4-0001-4000-8000-000000000001", "name": "action", "value": "={{ $('Telegram Trigger').item.json.callback_query.data.split(':')[0] }}", "type": "string" },
+            { "id": "a1b2c3d4-0002-4000-8000-000000000002", "name": "draft_id", "value": "={{ Number($('Telegram Trigger').item.json.callback_query.data.split(':')[1]) }}", "type": "number" }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [464, -96],
+      "name": "Parse data"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": { "__rl": true, "mode": "list", "value": "REPLACE_WITH_YOUR_DRAFTS_TABLE", "cachedResultName": "drafts" },
+        "matchType": "allConditions",
+        "filters": { "conditions": [{ "keyName": "id", "condition": "eq", "keyValue": "={{ $json.draft_id }}" }] },
+        "returnAll": false,
+        "limit": 1
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [688, -96],
+      "name": "Get draft",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+          "conditions": [
+            {
+              "id": "a1b2c3d4-0003-4000-8000-000000000003",
+              "leftValue": "={{ $json.status ?? '' }}",
+              "rightValue": "pending",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [912, -96],
+      "name": "Still pending?"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": { "__rl": true, "mode": "list", "value": "REPLACE_WITH_YOUR_DRAFTS_TABLE", "cachedResultName": "drafts" },
+        "matchType": "allConditions",
+        "filters": { "conditions": [{ "keyName": "id", "condition": "eq", "keyValue": "={{ $json.id }}" }] },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": { "status": "={{ $('Parse data').item.json.action === 'yes' ? 'confirmed' : 'cancelled' }}" },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "status", "displayName": "status", "required": false, "defaultMatch": false, "display": true, "type": "string", "readOnly": false, "removed": false }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [1136, -192],
+      "name": "Update draft"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "={{ $('Parse data').item.json.action === 'yes' ? 'Запис підтверджено' : 'Запис скасовано' }}: {{ $('Get draft').item.json.text }}",
+        "additionalFields": { "appendAttribution": false }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1360, -192],
+      "name": "Send result"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
+        "text": "={{ $json.status ? 'Цей запис уже оброблено (статус: ' + $json.status + ')' : 'Чернетку не знайдено' }}",
+        "additionalFields": { "appendAttribution": false }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1136, 0],
+      "name": "Send already processed"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": { "main": [[{ "node": "If button?", "type": "main", "index": 0 }]] },
+    "If button?": {
+      "main": [
+        [{ "node": "Answer Query a callback", "type": "main", "index": 0 }],
+        [{ "node": "is start", "type": "main", "index": 0 }]
+      ]
+    },
+    "is start": {
+      "main": [
+        [{ "node": "Save draft", "type": "main", "index": 0 }],
+        [{ "node": "Send a text message", "type": "main", "index": 0 }]
+      ]
+    },
+    "Save draft": { "main": [[{ "node": "Send a text message1", "type": "main", "index": 0 }]] },
+    "Answer Query a callback": { "main": [[{ "node": "Parse data", "type": "main", "index": 0 }]] },
+    "Parse data": { "main": [[{ "node": "Get draft", "type": "main", "index": 0 }]] },
+    "Get draft": { "main": [[{ "node": "Still pending?", "type": "main", "index": 0 }]] },
+    "Still pending?": {
+      "main": [
+        [{ "node": "Update draft", "type": "main", "index": 0 }],
+        [{ "node": "Send already processed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Update draft": { "main": [[{ "node": "Send result", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" }
+}
