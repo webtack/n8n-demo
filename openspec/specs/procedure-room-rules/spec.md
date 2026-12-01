@@ -6,7 +6,7 @@ Defines how the clinic spreadsheet states which rooms a procedure may be perform
 ## Requirements
 
 ### Requirement: Room rule is stated in the procedure-room list
-The spreadsheet SHALL state the allowed rooms of a procedure only in the procedure-room list ("Процедури-Кабінети"), one row per procedure and room. The room of a row SHALL be either a room from the room list or empty; an empty room means that the procedure may be performed in any room. The procedure list ("Процедури") SHALL NOT carry a separate any-room flag.
+The reference data SHALL state the allowed rooms of a procedure only in the procedure-room list, one row per procedure and room. The room of a row SHALL be either a room from the room list or empty; an empty room means that the procedure may be performed in any room. The procedure list SHALL NOT carry a separate any-room flag.
 
 #### Scenario: Specific rooms
 - **WHEN** a procedure has rows only with concrete rooms
@@ -17,11 +17,11 @@ The spreadsheet SHALL state the allowed rooms of a procedure only in the procedu
 - **THEN** the procedure may be performed in any room
 
 #### Scenario: Value offered to the administrator
-- **WHEN** an administrator fills the room cell of a procedure-room row
-- **THEN** the drop-down offers the rooms from the room list and the cell may be left empty
+- **WHEN** an administrator is asked for the room of a procedure-room row
+- **THEN** the rooms from the room list are offered and the room may be left empty
 
 ### Requirement: Booking validation honours the rule
-The check of an appointment SHALL accept its room when the procedure has a row with that exact room or a row with an empty room and the room exists in the room list, and SHALL otherwise report that the procedure is not performed in this room. A room cell that the spreadsheet read returns as empty, missing or blank SHALL be read as empty.
+The check of an appointment SHALL accept its room when the procedure has a row with that exact room or a row with an empty room and the room exists in the room list, and SHALL otherwise report that the procedure is not performed in this room. A room that reading the reference data returns as empty, missing or blank SHALL be read as empty.
 
 #### Scenario: Any-room procedure in a concrete room
 - **WHEN** a procedure has a row with an empty room and is booked into any room that exists in the room list
@@ -44,5 +44,5 @@ The check of an appointment SHALL accept its room when the procedure has a row w
 - **THEN** the empty room prevails and every room is accepted
 
 #### Scenario: Empty cell as read from the sheet
-- **WHEN** the spreadsheet read returns the room of a row as an empty string, as a missing field or as blanks
+- **WHEN** reading the reference data returns the room of a row as an empty string, as a missing field or as blanks
 - **THEN** the row is treated as an any-room row

@@ -11,12 +11,21 @@ no procedure-rule sheets yet, and "Записи" and "Журнал" start empty.
 Upload the result to Google Drive and open it as a Google Sheet.
 
 Usage:
-    python3 scripts/make_test_spreadsheet.py [output.xlsx]
+    python3 scripts/make_test_spreadsheet.py [output.xlsx] [--seed-json seed.json]
 
 Requires openpyxl (pip install openpyxl). The default output path is
 data/clinic-test-spreadsheet.xlsx (*.xlsx files are git-ignored).
+
+Option --seed-json <path> additionally writes the same fictional dataset as JSON in the
+table shapes of the n8n Data Tables that hold the reference data (clients, doctors, rooms,
+procedures, procedure_rooms, doctor_procedures, work_schedule, rules, rule_procedures, admins;
+see docs/reference-data.md). The workbook is built exactly as without the option, so the
+workbook and the tables are filled from the same constants. An empty room in procedure_rooms
+is the empty string and means "any room". Example:
+    python3 scripts/make_test_spreadsheet.py /tmp/test.xlsx --seed-json n8n/seed/reference-data.seed.json
 """
-import sys
+import argparse
+import json
 from datetime import date, datetime, time
 from pathlib import Path
 
@@ -25,7 +34,11 @@ from openpyxl.formatting.rule import FormulaRule
 from openpyxl.styles import Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
-OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "data/clinic-test-spreadsheet.xlsx")
+parser = argparse.ArgumentParser(description="Build the fictional test spreadsheet.")
+parser.add_argument("output", nargs="?", default="data/clinic-test-spreadsheet.xlsx", help="workbook path")
+parser.add_argument("--seed-json", metavar="PATH", help="also write the reference-data seed for the n8n Data Tables")
+ARGS = parser.parse_args()
+OUT = Path(ARGS.output)
 
 LAST = 500          # appointments: formulas, validation and formatting cover rows 2..LAST
 REF_LAST = 200      # reference sheets: drop-downs read rows 2..REF_LAST
@@ -266,3 +279,38 @@ add_sheet(wb, "Журнал", ["Час", "Адмін", "Дія", "Деталі"]
 OUT.parent.mkdir(parents=True, exist_ok=True)
 wb.save(OUT)
 print(f"Saved {OUT} with sheets: {', '.join(wb.sheetnames)}")
+
+
+def hhmm(value):
+    """A datetime.time as the text "HH:MM" used by the work_schedule table."""
+    return value.strftime("%H:%M")
+
+
+def seed_tables():
+    """The fictional dataset in the shapes of the reference-data Data Tables (see docs/reference-data.md).
+
+    Built from the same constants as the workbook above. The rule tables are empty because the
+    workbook has no rule sheets. An empty room in procedure_rooms is "" (any room).
+    """
+    return {
+        "clients": [{"last_name": v[0], "first_name": v[1], "phone": v[2], "note": v[3], "active": True}
+                    for v in CL.values()],
+        "doctors": [{"name": n, "aliases": "", "active": True} for n in SKILLS],
+        "rooms": [{"name": n, "active": True} for n in ("Кабінет 1", "Кабінет 2", "Кабінет 3")],
+        "procedures": [{"name": n, "duration_min": m, "price": price, "active": True} for n, m, price in PROCEDURES],
+        "procedure_rooms": [{"procedure": p, "room": r or ""} for p, r in PROCEDURE_ROOMS],
+        "doctor_procedures": [{"doctor": d, "procedure": n} for d, names in SKILLS.items() for n in names],
+        "work_schedule": [{"doctor": d, "day": day, "start": hhmm(start), "end": hhmm(end)}
+                          for d, days, start, end in HOURS for day in days],
+        "rules": [],
+        "rule_procedures": [],
+        "admins": [{"name": A_, "telegram_id": 1000001, "active": True},
+                   {"name": B_, "telegram_id": 1000002, "active": True}],
+    }
+
+
+if ARGS.seed_json:
+    seed_path = Path(ARGS.seed_json)
+    seed_path.parent.mkdir(parents=True, exist_ok=True)
+    seed_path.write_text(json.dumps(seed_tables(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Saved seed {seed_path}")

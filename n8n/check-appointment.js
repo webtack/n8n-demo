@@ -3,7 +3,8 @@
  *
  * A pure function without dependencies, so the same file can be pasted into an n8n Code node
  * and run locally with `node --test n8n/`. It decides whether an appointment may be booked
- * given the data of the spreadsheet (see docs/decisions/data-storage.md, "Procedure rules").
+ * given the reference data (see docs/decisions/data-storage.md, "Procedure rules"; the data is built from
+ * the n8n Data Tables by n8n/reference-data.js).
  *
  * The first failing check is reported; the rule maximums report every exceeded rule.
  * Order of checks: client, doctor, doctor skill, room allowed, working hours, unknown rule kind,
@@ -28,7 +29,7 @@ function minutes(time) {
   return Number(h) * 60 + Number(m);
 }
 
-/** "YYYY-MM-DD" to the weekday label used in the schedule sheet ("Пн"…"Нд"). */
+/** "YYYY-MM-DD" to the weekday label used in the working-hours data ("Пн"…"Нд"). */
 function weekday(date) {
   return DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
 }
@@ -60,11 +61,11 @@ function peak(appt, members) {
 /**
  * Check one appointment.
  *
- * @param {object} data Normalised content of the spreadsheet:
+ * @param {object} data Normalised content of the reference data:
  *   `clients` (labels as shown in the drop-down), `doctors` ({name, active}), `rooms` ({name, active}),
  *   `procedureRooms` ({procedure, room}), `skills` ({doctor, procedure}),
- *   `schedule` ({doctor, day, start, end}), `rules` ({id, room, kind, value, procedures[]} — the rows of
- *   "Правила процедур" with their procedures from "Правила-Процедури"), `appointments` (other appointments).
+ *   `schedule` ({doctor, day, start, end}), `rules` ({id, room, kind, value, procedures[]} — the rows of the
+ *   rule list with their procedures from the rule-procedure link list), `appointments` (other appointments).
  * @param {object} appt The appointment: {id?, date "YYYY-MM-DD", start "HH:MM", end "HH:MM", doctor,
  *   room, client, procedure, status}. An existing appointment is excluded from `data.appointments` by `id`.
  * @returns {{ok: boolean, reasons: {code: string, message: string}[]}}

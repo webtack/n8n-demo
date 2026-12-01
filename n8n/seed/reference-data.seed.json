@@ -1,0 +1,400 @@
+{
+  "clients": [
+    {
+      "last_name": "Іваненко",
+      "first_name": "Іван",
+      "phone": "+380 50 000 00 01",
+      "note": "Постійний клієнт",
+      "active": true
+    },
+    {
+      "last_name": "Іваненко",
+      "first_name": "Іван",
+      "phone": "+380 67 000 00 02",
+      "note": "Тезка клієнта вище",
+      "active": true
+    },
+    {
+      "last_name": "Петренко",
+      "first_name": "Марія",
+      "phone": "+380 50 000 00 03",
+      "note": "",
+      "active": true
+    },
+    {
+      "last_name": "Сидоренко",
+      "first_name": "Ольга",
+      "phone": "+380 63 000 00 04",
+      "note": "",
+      "active": true
+    },
+    {
+      "last_name": "Мельник",
+      "first_name": "Анна",
+      "phone": "+380 97 000 00 05",
+      "note": "",
+      "active": true
+    },
+    {
+      "last_name": "Гончар",
+      "first_name": "Петро",
+      "phone": "+380 99 000 00 06",
+      "note": "",
+      "active": true
+    }
+  ],
+  "doctors": [
+    {
+      "name": "Коваль",
+      "aliases": "",
+      "active": true
+    },
+    {
+      "name": "Шевчук",
+      "aliases": "",
+      "active": true
+    },
+    {
+      "name": "Бондар",
+      "aliases": "",
+      "active": true
+    },
+    {
+      "name": "Лисенко",
+      "aliases": "",
+      "active": true
+    }
+  ],
+  "rooms": [
+    {
+      "name": "Кабінет 1",
+      "active": true
+    },
+    {
+      "name": "Кабінет 2",
+      "active": true
+    },
+    {
+      "name": "Кабінет 3",
+      "active": true
+    }
+  ],
+  "procedures": [
+    {
+      "name": "Консультація",
+      "duration_min": 30,
+      "price": 500,
+      "active": true
+    },
+    {
+      "name": "Первинний огляд",
+      "duration_min": 20,
+      "price": 300,
+      "active": true
+    },
+    {
+      "name": "Масаж",
+      "duration_min": 60,
+      "price": 800,
+      "active": true
+    },
+    {
+      "name": "Масаж спини",
+      "duration_min": 30,
+      "price": 500,
+      "active": true
+    },
+    {
+      "name": "Лімфодренаж",
+      "duration_min": 60,
+      "price": 900,
+      "active": true
+    },
+    {
+      "name": "Лазерна епіляція",
+      "duration_min": 45,
+      "price": 1200,
+      "active": true
+    },
+    {
+      "name": "Мезотерапія",
+      "duration_min": 60,
+      "price": 1500,
+      "active": true
+    },
+    {
+      "name": "Біоревіталізація",
+      "duration_min": 45,
+      "price": 2000,
+      "active": true
+    },
+    {
+      "name": "Чистка обличчя",
+      "duration_min": 60,
+      "price": 900,
+      "active": true
+    },
+    {
+      "name": "Пілінг",
+      "duration_min": 45,
+      "price": 1000,
+      "active": true
+    }
+  ],
+  "procedure_rooms": [
+    {
+      "procedure": "Консультація",
+      "room": ""
+    },
+    {
+      "procedure": "Первинний огляд",
+      "room": ""
+    },
+    {
+      "procedure": "Чистка обличчя",
+      "room": ""
+    },
+    {
+      "procedure": "Масаж",
+      "room": "Кабінет 1"
+    },
+    {
+      "procedure": "Масаж",
+      "room": "Кабінет 2"
+    },
+    {
+      "procedure": "Масаж спини",
+      "room": "Кабінет 1"
+    },
+    {
+      "procedure": "Масаж спини",
+      "room": "Кабінет 2"
+    },
+    {
+      "procedure": "Лімфодренаж",
+      "room": "Кабінет 1"
+    },
+    {
+      "procedure": "Лімфодренаж",
+      "room": "Кабінет 2"
+    },
+    {
+      "procedure": "Лазерна епіляція",
+      "room": "Кабінет 3"
+    },
+    {
+      "procedure": "Пілінг",
+      "room": "Кабінет 3"
+    },
+    {
+      "procedure": "Мезотерапія",
+      "room": "Кабінет 2"
+    },
+    {
+      "procedure": "Біоревіталізація",
+      "room": "Кабінет 2"
+    }
+  ],
+  "doctor_procedures": [
+    {
+      "doctor": "Коваль",
+      "procedure": "Консультація"
+    },
+    {
+      "doctor": "Коваль",
+      "procedure": "Первинний огляд"
+    },
+    {
+      "doctor": "Коваль",
+      "procedure": "Масаж"
+    },
+    {
+      "doctor": "Коваль",
+      "procedure": "Масаж спини"
+    },
+    {
+      "doctor": "Коваль",
+      "procedure": "Лімфодренаж"
+    },
+    {
+      "doctor": "Шевчук",
+      "procedure": "Консультація"
+    },
+    {
+      "doctor": "Шевчук",
+      "procedure": "Первинний огляд"
+    },
+    {
+      "doctor": "Шевчук",
+      "procedure": "Лазерна епіляція"
+    },
+    {
+      "doctor": "Шевчук",
+      "procedure": "Чистка обличчя"
+    },
+    {
+      "doctor": "Шевчук",
+      "procedure": "Пілінг"
+    },
+    {
+      "doctor": "Бондар",
+      "procedure": "Масаж"
+    },
+    {
+      "doctor": "Бондар",
+      "procedure": "Мезотерапія"
+    },
+    {
+      "doctor": "Бондар",
+      "procedure": "Біоревіталізація"
+    },
+    {
+      "doctor": "Бондар",
+      "procedure": "Чистка обличчя"
+    },
+    {
+      "doctor": "Бондар",
+      "procedure": "Пілінг"
+    },
+    {
+      "doctor": "Лисенко",
+      "procedure": "Консультація"
+    },
+    {
+      "doctor": "Лисенко",
+      "procedure": "Первинний огляд"
+    },
+    {
+      "doctor": "Лисенко",
+      "procedure": "Мезотерапія"
+    },
+    {
+      "doctor": "Лисенко",
+      "procedure": "Біоревіталізація"
+    }
+  ],
+  "work_schedule": [
+    {
+      "doctor": "Коваль",
+      "day": "Пн",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Коваль",
+      "day": "Вт",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Коваль",
+      "day": "Ср",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Коваль",
+      "day": "Чт",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Коваль",
+      "day": "Пт",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Шевчук",
+      "day": "Пн",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Шевчук",
+      "day": "Вт",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Шевчук",
+      "day": "Ср",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Шевчук",
+      "day": "Чт",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Шевчук",
+      "day": "Пт",
+      "start": "09:00",
+      "end": "18:00"
+    },
+    {
+      "doctor": "Бондар",
+      "day": "Пн",
+      "start": "12:00",
+      "end": "20:00"
+    },
+    {
+      "doctor": "Бондар",
+      "day": "Вт",
+      "start": "12:00",
+      "end": "20:00"
+    },
+    {
+      "doctor": "Бондар",
+      "day": "Ср",
+      "start": "12:00",
+      "end": "20:00"
+    },
+    {
+      "doctor": "Бондар",
+      "day": "Чт",
+      "start": "12:00",
+      "end": "20:00"
+    },
+    {
+      "doctor": "Бондар",
+      "day": "Пт",
+      "start": "12:00",
+      "end": "20:00"
+    },
+    {
+      "doctor": "Лисенко",
+      "day": "Пн",
+      "start": "10:00",
+      "end": "16:00"
+    },
+    {
+      "doctor": "Лисенко",
+      "day": "Ср",
+      "start": "10:00",
+      "end": "16:00"
+    },
+    {
+      "doctor": "Лисенко",
+      "day": "Пт",
+      "start": "10:00",
+      "end": "16:00"
+    }
+  ],
+  "rules": [],
+  "rule_procedures": [],
+  "admins": [
+    {
+      "name": "Тест Адмін А",
+      "telegram_id": 1000001,
+      "active": true
+    },
+    {
+      "name": "Тест Адмін Б",
+      "telegram_id": 1000002,
+      "active": true
+    }
+  ]
+}

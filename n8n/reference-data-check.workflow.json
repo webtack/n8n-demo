@@ -1,0 +1,375 @@
+{
+  "name": "Reference data check",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        0
+      ],
+      "name": "Start"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_CLIENTS_TABLE",
+          "cachedResultName": "clients"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        80,
+        0
+      ],
+      "name": "Get clients",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_DOCTORS_TABLE",
+          "cachedResultName": "doctors"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        0
+      ],
+      "name": "Get doctors",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_ROOMS_TABLE",
+          "cachedResultName": "rooms"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        560,
+        0
+      ],
+      "name": "Get rooms",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_PROCEDURES_TABLE",
+          "cachedResultName": "procedures"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        800,
+        0
+      ],
+      "name": "Get procedures",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_PROCEDURE_ROOMS_TABLE",
+          "cachedResultName": "procedure_rooms"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        0
+      ],
+      "name": "Get procedure_rooms",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_DOCTOR_PROCEDURES_TABLE",
+          "cachedResultName": "doctor_procedures"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1280,
+        0
+      ],
+      "name": "Get doctor_procedures",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_WORK_SCHEDULE_TABLE",
+          "cachedResultName": "work_schedule"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1520,
+        0
+      ],
+      "name": "Get work_schedule",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_RULES_TABLE",
+          "cachedResultName": "rules"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1760,
+        0
+      ],
+      "name": "Get rules",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_RULE_PROCEDURES_TABLE",
+          "cachedResultName": "rule_procedures"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2000,
+        0
+      ],
+      "name": "Get rule_procedures",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_ADMINS_TABLE",
+          "cachedResultName": "admins"
+        },
+        "returnAll": true
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        0
+      ],
+      "name": "Get admins",
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Reference data check: normalise the Data Tables and run the appointment check.\n// Both files below are pasted from n8n/reference-data.js and n8n/check-appointment.js (comments removed).\nconst { buildReferenceData } = (() => { const module = undefined;\nconst ANY_ROOM = 'Будь-який';\nconst ANY_PROC = 'Будь-яка';\nconst KIND_MAX = 'Макс. одночасно';\nfunction text(value) {\n  return value === undefined || value === null ? '' : String(value).trim();\n}\nfunction rowsOf(table) {\n  return (Array.isArray(table) ? table : []).filter((row) => row && typeof row === 'object' && Object.keys(row).length > 0);\n}\nfunction isActive(row) {\n  return row.active === true || ['так', 'true'].includes(text(row.active).toLowerCase());\n}\nfunction activeUnset(row) {\n  return text(row.active) === '';\n}\nfunction buildReferenceData(tables) {\n  const t = tables || {};\n  const problems = [];\n  const report = (table, record, code, message) => problems.push({ table, record, code, message });\n  const clientRows = rowsOf(t.clients);\n  const doctorRows = rowsOf(t.doctors);\n  const roomRows = rowsOf(t.rooms);\n  const procedureRows = rowsOf(t.procedures);\n  const adminRows = rowsOf(t.admins);\n  const checkList = (table, rows, labelOf, partsOf) => {\n    const seen = new Set();\n    rows.forEach((row) => {\n      const label = labelOf(row);\n      if (partsOf(row).some((part) => text(part) === '')) {\n        report(table, label || '(empty)', 'empty-name', `A required name in table \"${table}\" is empty`);\n        return;\n      }\n      if (activeUnset(row)) {\n        report(table, label, 'active-unset', `The \"active\" flag of \"${label}\" in table \"${table}\" is not set; it is read as inactive`);\n      }\n      if (!isActive(row)) return;\n      if (seen.has(label)) report(table, label, 'duplicate', `\"${label}\" is listed more than once among active records of table \"${table}\"`);\n      seen.add(label);\n    });\n  };\n  const clientLabel = (c) => `${text(c.last_name)} ${text(c.first_name)} · ${text(c.phone)}`;\n  checkList('clients', clientRows, clientLabel, (c) => [c.last_name, c.first_name]);\n  checkList('doctors', doctorRows, (d) => text(d.name), (d) => [d.name]);\n  checkList('rooms', roomRows, (r) => text(r.name), (r) => [r.name]);\n  checkList('procedures', procedureRows, (p) => text(p.name), (p) => [p.name]);\n  checkList('admins', adminRows, (a) => text(a.name), (a) => [a.name]);\n  const doctorNames = new Set(doctorRows.map((d) => text(d.name)));\n  const roomNames = new Set(roomRows.map((r) => text(r.name)));\n  const procedureNames = new Set(procedureRows.map((p) => text(p.name)));\n  const requireKnown = (table, record, kind, name, known, allowed = []) => {\n    if (name === '') {\n      report(table, record, 'empty-name', `The ${kind} of ${record} in table \"${table}\" is empty`);\n    } else if (!known.has(name) && !allowed.includes(name)) {\n      report(table, record, 'unknown-reference', `Table \"${table}\" names ${kind} \"${name}\" that is not in its list`);\n    }\n  };\n  const procedureRooms = rowsOf(t.procedure_rooms).map((row) => {\n    const procedure = text(row.procedure);\n    const room = text(row.room) === '' ? ANY_ROOM : text(row.room);\n    requireKnown('procedure_rooms', `${procedure} → ${room}`, 'procedure', procedure, procedureNames);\n    requireKnown('procedure_rooms', `${procedure} → ${room}`, 'room', room, roomNames, [ANY_ROOM]);\n    return { procedure, room };\n  });\n  const skills = rowsOf(t.doctor_procedures).map((row) => {\n    const doctor = text(row.doctor);\n    const procedure = text(row.procedure);\n    requireKnown('doctor_procedures', `${doctor} → ${procedure}`, 'doctor', doctor, doctorNames);\n    requireKnown('doctor_procedures', `${doctor} → ${procedure}`, 'procedure', procedure, procedureNames);\n    return { doctor, procedure };\n  });\n  const schedule = rowsOf(t.work_schedule).map((row) => {\n    const entry = { doctor: text(row.doctor), day: text(row.day), start: text(row.start), end: text(row.end) };\n    requireKnown('work_schedule', `${entry.doctor} ${entry.day}`, 'doctor', entry.doctor, doctorNames);\n    return entry;\n  });\n  const ruleRows = rowsOf(t.rules);\n  const ruleIds = new Set(ruleRows.map((r) => text(r.rule_id)));\n  const links = rowsOf(t.rule_procedures);\n  const rules = ruleRows.map((row) => {\n    const id = text(row.rule_id);\n    const room = text(row.room);\n    const kind = text(row.kind);\n    const raw = text(row.value);\n    requireKnown('rules', `rule ${id}`, 'room', room, roomNames, [ANY_ROOM]);\n    return {\n      id: /^\\d+$/.test(id) ? Number(id) : id,\n      room,\n      kind,\n      value: kind === KIND_MAX && /^\\d+$/.test(raw) ? Number(raw) : raw,\n      procedures: links.filter((l) => text(l.rule_id) === id).map((l) => text(l.procedure)),\n    };\n  });\n  links.forEach((row) => {\n    const id = text(row.rule_id);\n    const procedure = text(row.procedure);\n    if (!ruleIds.has(id)) {\n      report('rule_procedures', `rule ${id} → ${procedure}`, 'unknown-reference', `Table \"rule_procedures\" names rule \"${id}\" that is not in table \"rules\"`);\n    }\n    requireKnown('rule_procedures', `rule ${id} → ${procedure}`, 'procedure', procedure, procedureNames, [ANY_PROC]);\n  });\n  const activeDoctors = new Set(doctorRows.filter(isActive).map((d) => text(d.name)));\n  procedureRows.filter((p) => isActive(p) && text(p.name) !== '').forEach((p) => {\n    const name = text(p.name);\n    if (!procedureRooms.some((pr) => pr.procedure === name)) {\n      report('procedures', name, 'no-room', `Active procedure \"${name}\" has no row in \"procedure_rooms\", so it cannot be booked in any room`);\n    }\n    if (!skills.some((s) => s.procedure === name && activeDoctors.has(s.doctor))) {\n      report('procedures', name, 'no-doctor', `Active procedure \"${name}\" has no active doctor in \"doctor_procedures\"`);\n    }\n  });\n  const data = {\n    clients: clientRows.filter((c) => isActive(c) && text(c.last_name) !== '' && text(c.first_name) !== '').map(clientLabel),\n    doctors: doctorRows.map((d) => ({ name: text(d.name), active: isActive(d) })),\n    rooms: roomRows.map((r) => ({ name: text(r.name), active: isActive(r) })),\n    procedureRooms,\n    skills,\n    schedule,\n    rules,\n    appointments: [],\n  };\n  return { data, problems };\n}\nif (typeof module !== 'undefined') module.exports = { buildReferenceData };\nreturn { buildReferenceData }; })();\nconst { checkAppointment } = (() => { const module = undefined;\nconst ANY_ROOM = 'Будь-який';\nconst ANY_PROC = 'Будь-яка';\nconst KIND_MAX = 'Макс. одночасно';\nconst KIND_SPEC = 'Потрібен фахівець весь час';\nconst CANCELLED = 'Скасовано';\nconst YES = 'так';\nconst NO = 'ні';\nconst DAYS = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];\nfunction minutes(time) {\n  const [h, m] = String(time).split(':');\n  return Number(h) * 60 + Number(m);\n}\nfunction weekday(date) {\n  return DAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];\n}\nfunction applies(rule, appt) {\n  return (rule.room === ANY_ROOM || rule.room === appt.room)\n    && (rule.procedures.includes(ANY_PROC) || rule.procedures.includes(appt.procedure));\n}\nfunction overlap(a, b) {\n  return a.date === b.date && minutes(a.start) < minutes(b.end) && minutes(b.start) < minutes(a.end);\n}\nfunction peak(appt, members) {\n  const all = [appt, ...members];\n  const s = minutes(appt.start);\n  const e = minutes(appt.end);\n  const moments = [s, ...members.map((m) => minutes(m.start)).filter((t) => t >= s && t < e)];\n  return Math.max(...moments.map((t) => all.filter((x) => minutes(x.start) <= t && t < minutes(x.end)).length));\n}\nfunction checkAppointment(data, appt) {\n  const fail = (code, message) => ({ ok: false, reasons: [{ code, message: `Помилка: ${message}` }] });\n  if (appt.status === CANCELLED) return { ok: true, reasons: [] };\n  if (!data.clients.includes(appt.client)) return fail('client', 'клієнта немає в списку');\n  if (!data.doctors.some((d) => d.name === appt.doctor && d.active)) {\n    return fail('doctor', 'лікаря немає в списку або він неактивний');\n  }\n  if (!data.skills.some((s) => s.doctor === appt.doctor && s.procedure === appt.procedure)) {\n    return fail('skill', 'лікар не виконує цю процедуру');\n  }\n  const roomExists = data.rooms.some((r) => r.name === appt.room);\n  const roomAllowed = data.procedureRooms.some((pr) => pr.procedure === appt.procedure\n    && (pr.room === appt.room || (pr.room === ANY_ROOM && roomExists)));\n  if (!roomAllowed) return fail('room-not-allowed', 'процедура не виконується в цьому кабінеті');\n  const day = weekday(appt.date);\n  if (!data.schedule.some((w) => w.doctor === appt.doctor && w.day === day\n    && minutes(w.start) <= minutes(appt.start) && minutes(w.end) >= minutes(appt.end))) {\n    return fail('schedule', 'поза графіком роботи лікаря');\n  }\n  const others = data.appointments.filter((o) => o.status !== CANCELLED && (appt.id === undefined || o.id !== appt.id));\n  const rules = data.rules.filter((r) => applies(r, appt));\n  const broken = rules.some((r) => {\n    if (r.kind === KIND_MAX) return !(Number.isInteger(Number(r.value)) && Number(r.value) >= 1);\n    if (r.kind === KIND_SPEC) return ![YES, NO].includes(r.value) || r.procedures.includes(ANY_PROC);\n    return true;\n  });\n  if (broken) return fail('rule-unknown', 'у листі «Правила процедур» невідомий вид або некоректне значення правила');\n  const needsSpecialist = (a) => data.rules.some((r) => r.kind === KIND_SPEC && r.value === YES && applies(r, a));\n  if (needsSpecialist(appt) && others.some((o) => o.doctor === appt.doctor && overlap(o, appt) && needsSpecialist(o))) {\n    return fail('doctor-busy', 'лікар зайнятий');\n  }\n  const sameRoom = others.filter((o) => o.room === appt.room && o.date === appt.date);\n  const maxRules = rules.filter((r) => r.kind === KIND_MAX);\n  const hasCapacity = maxRules.some((r) => r.procedures.includes(ANY_PROC));\n  if (!hasCapacity && peak(appt, sameRoom) > 1) return fail('room-busy', 'кабінет зайнятий');\n  const exceeded = maxRules.filter((r) => peak(appt, sameRoom.filter((o) => applies(r, o))) > Number(r.value));\n  if (exceeded.length) {\n    return {\n      ok: false,\n      reasons: exceeded.map((r) => ({\n        code: 'rule-max',\n        message: `Помилка: перевищено правило №${r.id} (максимум ${r.value})`,\n      })),\n    };\n  }\n  return { ok: true, reasons: [] };\n}\nif (typeof module !== 'undefined') module.exports = { checkAppointment };\nreturn { checkAppointment }; })();\nconst tables = {};\nfor (const name of [\"clients\",\"doctors\",\"rooms\",\"procedures\",\"procedure_rooms\",\"doctor_procedures\",\"work_schedule\",\"rules\",\"rule_procedures\",\"admins\"]) tables[name] = $('Get ' + name).all().map((i) => i.json);\nconst { data, problems } = buildReferenceData(tables);\nconst sample = { date: '2026-12-07', start: '10:00', end: '11:00', doctor: 'Коваль', room: 'Кабінет 1',\n  client: 'Іваненко Іван · +380 50 000 00 01', procedure: 'Масаж', status: 'Підтверджено' };\nconst appointment = $('Start').first().json.appointment || sample;\nreturn [{ json: { problems, result: checkAppointment(data, appointment) } }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2480,
+        0
+      ],
+      "name": "Check"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Get clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get clients": {
+      "main": [
+        [
+          {
+            "node": "Get doctors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get doctors": {
+      "main": [
+        [
+          {
+            "node": "Get rooms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rooms": {
+      "main": [
+        [
+          {
+            "node": "Get procedures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get procedures": {
+      "main": [
+        [
+          {
+            "node": "Get procedure_rooms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get procedure_rooms": {
+      "main": [
+        [
+          {
+            "node": "Get doctor_procedures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get doctor_procedures": {
+      "main": [
+        [
+          {
+            "node": "Get work_schedule",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get work_schedule": {
+      "main": [
+        [
+          {
+            "node": "Get rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rules": {
+      "main": [
+        [
+          {
+            "node": "Get rule_procedures",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get rule_procedures": {
+      "main": [
+        [
+          {
+            "node": "Get admins",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get admins": {
+      "main": [
+        [
+          {
+            "node": "Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
