@@ -1,6 +1,8 @@
 // Tests of checkAppointment, one per scenario of the specs procedure-room-rules and concurrency-limits.
 // Run: node --test n8n/
-// The data is fictional and mirrors the test workbook made by scripts/make_test_spreadsheet.py.
+// The data is an inline fictional fixture (physiotherapy room and rules included) and is independent of the
+// test workbook made by scripts/make_test_spreadsheet.py, which has no rule sheets. The tests do not read the
+// workbook. For the workbook-like data without rules see check-appointment.no-rules.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { checkAppointment } = require('./check-appointment.js');
