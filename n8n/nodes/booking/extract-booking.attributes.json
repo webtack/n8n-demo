@@ -1,0 +1,32 @@
+{
+  "attributes": [
+    {
+      "name": "client_name",
+      "description": "Client surname (and first name if given). ALWAYS convert to the nominative case. Examples: \"Іваненка\" -> \"Іваненко\". Omit if absent."
+    },
+    {
+      "name": "client_first_name",
+      "description": "Client first name only if the message gives one, in the nominative case (\"Іван\"). Omit if absent."
+    },
+    {
+      "name": "procedure",
+      "description": "Name of the procedure or service requested. Omit if absent."
+    },
+    {
+      "name": "date",
+      "description": "Appointment date as YYYY-MM-DD. Resolve relative words (today, tomorrow, day after tomorrow, weekday names) using today's date from the instructions. Omit if absent."
+    },
+    {
+      "name": "time",
+      "description": "Appointment start time as HH:mm in 24-hour format. Omit if absent."
+    },
+    {
+      "name": "doctor",
+      "description": "Doctor surname if the message asks for a specific one, in the nominative case (\"Коваля\" -> \"Коваль\"). Omit titles such as \"доктор\". Omit if absent."
+    },
+    {
+      "name": "duration_min",
+      "description": "Duration in minutes only if the message states it (a whole number). Omit if absent."
+    }
+  ]
+}

@@ -4,8 +4,9 @@ Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool 
 
 ## Current state
 
-The real booking bot is **not built yet**. What exists today:
+The booking bot covers one path so far: **book an appointment at a given time** (see [booking.md](booking.md)). Searching for free slots, rescheduling and cancelling through the bot are not built yet. What exists today:
 
+- the booking bot: a Telegram bot in n8n that turns a free-text request into a checked booking, offers doctor and room options, and writes the confirmed appointment to the sheets "Записи" and "Журнал" of a test spreadsheet (fictional data; tested with pinned Telegram, OpenAI and Google Sheets nodes, live run on the test spreadsheet still to do);
 - a learning sandbox: a Telegram bot in n8n that turns a free-text message into a draft booking and confirms it with a button (fictional data, nothing is written to a schedule);
 - a connected Google service account in n8n, ready to read and write a spreadsheet;
 - the clinic's reference data (clients, doctors, rooms, procedures, their links, working hours, administrators) kept in n8n Data Tables, filled with fictional data, with a normaliser that feeds the appointment check and reports broken records;
@@ -26,6 +27,7 @@ Reference data (clients, doctors, rooms, procedures and the rest) lives in n8n D
 |---|---|
 | [decisions/data-storage.md](decisions/data-storage.md) | Where the data lives (reference data in n8n Data Tables, appointments in Google Sheets), procedure rules, the appointment check, validation of manual edits, several administrators, Google API limits. |
 | [reference-data.md](reference-data.md) | The reference data tables in n8n (clients, doctors, rooms, procedures and the rest): columns, how to add, change and deactivate a record, what the integrity problems mean, and the "Reference data check" workflow (`n8n/reference-data-check.workflow.json`) that checks them. |
+| [booking.md](booking.md) | The booking bot: what it does with each message, the replies, how it works, how to import `n8n/booking.workflow.json` and what it needs (credentials, Data Tables, the sheets "Записи" and "Журнал"), test results and what is not covered. |
 | [learning/README.md](learning/README.md) | The n8n learning sandbox: what the bot does, how to import the workflow export (`learning/telegram-draft-confirm.workflow.json`) and what it needs. |
 | [proposals/admin-booking-flows.md](proposals/admin-booking-flows.md) | Options for how the administrator talks to the bot, with questions for the administrator. Written in Ukrainian for the administrator. |
 
@@ -35,4 +37,4 @@ Follow [learning/README.md](learning/README.md): import the workflow export into
 
 ## Not documented yet
 
-Setup and everyday use of the real bot, the final spreadsheet layout, hosting of n8n and the list of integrations. They are added when those parts exist.
+Free-slot search and the other bot features, the final (real clinic) spreadsheet layout, hosting of n8n and the list of integrations. They are added when those parts exist.

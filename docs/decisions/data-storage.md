@@ -47,9 +47,13 @@ Everything an administrator sees is in Ukrainian and readable: sheet names, head
 |---|---|
 | Записи | One row per appointment: number, date, start, end, doctor, room, client, procedure, price at booking time, status, who created it, created at. Doctor, room, client, procedure, status and creator are drop-downs fed from the read-only copy of the reference data (later). The bot reads and writes it. |
 | Розклад дня | A read-only grid for people: pick a date in B1 and see the busy half-hours per doctor. Built with formulas from Записи. The bot never reads it. |
-| Журнал | What the bot did. |
+| Журнал | What the bot did: one row per outcome of a confirmed booking attempt. Columns: Час, Адміністратор, Дія ("Створено" or "Відхилено"), Номер запису, Опис. The bot only appends to it. |
 | Про таблицю | A short note for administrators on how the spreadsheet works. |
 | Read-only copy of the reference data (later) | Lists of clients, doctors, rooms, procedures and the rest, refreshed by the bot; marked "do not edit". |
+
+**Exact columns of "Записи"** (the bot reads and writes rows by these headers, so do not rename them): `Номер`, `Дата`, `Початок`, `Кінець`, `Лікар`, `Кабінет`, `Клієнт`, `Процедура`, `Ціна`, `Статус`, `Створив`, `Створено`. The date is written as text `YYYY-MM-DD` and times as text `HH:MM` (the bot appends with the raw cell format, so the spreadsheet cannot convert them). The client is the label `Прізвище Ім'я · телефон`. A row with status "Скасовано" is not counted; a row the bot cannot read is reported by its row number and blocks booking on that date.
+
+**Status of the test spreadsheet (2026-12-01):** the sheets "Записи" and "Журнал" exist in it with the header rows above and no data. Columns are not yet set to "Plain text" format; a date or time typed by hand may be converted by Sheets to the locale format and then the bot reports that row as unreadable. Setting Format > Number > Plain text on the date, start, end and created columns is a manual step that is not done yet.
 
 A visual time grid is convenient for people but poor for a machine, so the machine-readable list (Записи) and the human view (Розклад дня) are separate sheets.
 

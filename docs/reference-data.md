@@ -75,7 +75,7 @@ How to use it:
 
 To check another appointment, pin data on the `Start` node as `{"appointment": {"date": "2026-12-07", "start": "10:00", "end": "11:00", "doctor": "Коваль", "room": "Кабінет 3", "client": "Іваненко Іван · +380 50 000 00 01", "procedure": "Масаж", "status": "Підтверджено"}}`. With room `Кабінет 3` the result is `room-not-allowed`, because Масаж is performed only in Кабінет 1 and Кабінет 2.
 
-Each `Get <table>` node returns all rows and has "Always Output Data" on, so an empty table (`rules`, `rule_procedures`) does not stop the chain. The `Check` node holds the code of `n8n/reference-data.js` and `n8n/check-appointment.js` with comments removed, each wrapped so the two files can sit in one node; when either file changes, paste it again.
+Each `Get <table>` node returns all rows and has "Always Output Data" on, so an empty table (`rules`, `rule_procedures`) does not stop the chain. The `Check` node holds the code of `n8n/reference-data.js` and `n8n/check-appointment.js` with comments removed, each wrapped so the two files can sit in one node; when either file changes, paste it again. The pasted code is kept as its own file, `n8n/nodes/reference-data-check/check.js`, and `node n8n/sync-code-nodes.js` checks that it matches the workflow export (see [booking.md](booking.md)).
 
 ## Fictional starting data and the seed
 

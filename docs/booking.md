@@ -1,0 +1,150 @@
+# Booking bot: book an appointment at a given time
+
+A Telegram bot for the clinic administrator. The administrator writes in free text who to book, for which procedure, on which day and at what time (optionally with a doctor and a duration). The bot finds a doctor and room that pass the appointment check, shows the booking, and writes it to Google Sheets only after the administrator presses **Так**.
+
+Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor and duration). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
+
+The workflow export is `n8n/booking.workflow.json`; the logic lives in `n8n/book-appointment.js` (tested with `node --test n8n/`).
+
+## What the bot does
+
+| You do | Bot does |
+|---|---|
+| Send a complete request, e.g. `Запиши Петренко на масаж 2026-12-07 о 15:00` | Matches the client, finds doctor and room pairs that pass the check, then shows the booking (one pair) or up to 3 options as buttons |
+| Send a request with something missing, e.g. no time | Replies `Розібрано: …` with the parsed fields and `Не вистачає: час`; nothing is saved |
+| Name a procedure that is not in the `procedures` table | Replies `Процедуру «…» не знайдено` |
+| Ask for a time that is already past | Replies `Цей час уже минув` |
+| Name a client that is not in `clients` (or is inactive) | Replies `Клієнта «…» не знайдено. Бот не створює клієнтів: …`; no client is created |
+| Name a surname shared by several clients | Shows one button per client, labelled with name and phone; continues after you pick one |
+| Name a doctor | Only that doctor is tried. If that doctor cannot take the slot, the bot lists the reasons and never offers another doctor |
+| Leave the doctor out | Every active doctor who performs the procedure is tried; options are ordered by the doctor's number of appointments that day (fewest first), then by doctor order, then room order |
+| Press an option button | Shows the confirmation: client with phone, procedure, doctor, room, date, start and end time, price, with **Так** / **Ні** |
+| Press **Ні** | Marks the draft `cancelled`; nothing is written |
+| Press **Так** | Reads the appointments again and re-runs the check. If it passes, appends a row to `Записи` and a row to `Журнал` and replies `Запис №N створено …`. If the slot was taken meanwhile, writes nothing to `Записи`, appends a `Відхилено` row to `Журнал` and replies `Не вдалося записати: місце вже недоступне.` with the reasons |
+| Press a button on a draft that is already handled | Replies `Цей запис уже оброблено (статус: …)`; no second row is written |
+| A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written |
+
+The duration is the procedure's default (`procedures.duration_min`) unless the message states one (for example `на 30 хвилин`). The price written to the sheet is the procedure's price at the moment of booking.
+
+### Examples
+
+Request with no doctor named; the bot offers options:
+
+```
+Запиши Петренко на масаж 2026-12-07 о 15:00
+
+Оберіть варіант:
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-07, 15:00-16:00
+Ціна: 800 грн
+[ Коваль, Кабінет 1 ]
+[ Коваль, Кабінет 2 ]
+[ Бондар, Кабінет 1 ]
+```
+
+Namesakes:
+
+```
+Запиши Іваненко на масаж 2026-12-07 о 15:00
+
+Знайдено кілька клієнтів «Іваненко». Кого саме?
+[ Іваненко Іван · +380 50 000 00 01 ]
+[ Іваненко Іван · +380 67 000 00 02 ]
+```
+
+Named doctor refused (Sunday, outside the doctor's working hours):
+
+```
+Запиши Петренко до Коваля на масаж 2026-12-06 о 15:00
+
+Не вдалося знайти варіант запису.
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-06, 15:00-16:00
+Ціна: 800 грн
+Помилка: поза графіком роботи лікаря
+Помилка: процедура не виконується в цьому кабінеті
+```
+
+Confirmed and written:
+
+```
+Запис №13 створено
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Лікар: Коваль, Кабінет 1
+Дата: 2026-12-07, 15:00-16:00
+Ціна: 800 грн
+```
+
+The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`); the replies shown are the texts the workflow produced in the tests below.
+
+## How it works
+
+```
+Telegram Trigger (message + callback_query)
+  -> Button?
+       yes -> Answer Query -> Get draft ------------------------+
+       no  -> Has text? -> Extract booking (LLM) ---------------+
+                                                                v
+  Get clients ... Get admins (10 Data Tables) -> Get appointments (sheet "Записи") -> Decide
+  Decide -> Appointment row? -- yes -> Append appointment -> Append log -> Draft change?
+                              \- no  -> Log row? -- yes -> Append log -> Draft change?
+                                                \- no  -> Draft change?
+  Draft change? -- yes -> New draft? -- yes -> Insert draft -> Build message
+                                      \- no  -> Update draft -> Build message
+                \- no  -> Build message
+  Build message -> Keyboard layout -> one of the Send nodes (plain, confirm, or 2..8 option buttons)
+```
+
+- `Decide` is a Code node that holds `buildReferenceData`, `checkAppointment` and `handleEvent` (the files `n8n/reference-data.js`, `n8n/check-appointment.js` and `n8n/book-appointment.js` with comments removed). It writes nothing; it returns the reply, the draft change and the rows to append.
+- All logic of the workflow is also kept in files under `n8n/nodes/booking/`, so it can be read and debugged outside n8n (a line number in an n8n error is the line in the file):
+  - `decide.js` (`Decide`) and `build-message.js` (`Build message`): exactly the code in the nodes. `decide.js` is built from `decide.src.js` plus the modules `reference-data.js`, `check-appointment.js` and `book-appointment.js` (comments kept); the `Check` node of the reference-data workflow is `n8n/nodes/reference-data-check/check.js`, built from `check.src.js`.
+  - `extract-booking.prompt.txt` and `extract-booking.attributes.json`: the prompt and the fields of the `Extract booking` node.
+  - `expressions.md`: every expression of the other nodes (which field each node reads), generated.
+  - After editing a module run `node n8n/sync-code-nodes.js --build`, then `--apply` to put the files into the workflow exports. After editing a node in n8n run `--write` to refresh the files. `node n8n/sync-code-nodes.js` without arguments checks that everything matches (also part of `node --test n8n/`).
+- The sheet rows are written before the draft is marked `confirmed`, so a failed write leaves the draft `pending` and the button can be pressed again.
+- The draft (`drafts` table) keeps the whole state of a pending booking in `payload`; buttons carry only the draft id and an index (`cl:<id>:<n>` client, `op:<id>:<n>` option, `yes:<id>`, `no:<id>`).
+- The Telegram node cannot build a keyboard of variable size, so `Keyboard layout` picks one of several Send nodes by the number of buttons (up to 8 client buttons).
+- Dates in `Записи` are plain text `YYYY-MM-DD`, times `HH:MM`. The workflow is set to the `Europe/Kyiv` time zone.
+
+## Setup
+
+1. In n8n create credentials: **Telegram** (bot token from `@BotFather`), **OpenAI** (API key) and **Google Service Account** (service account JSON). Share the spreadsheet with the service account's email as an editor.
+2. The Data Tables listed in [reference-data.md](reference-data.md) must exist and be filled, plus the `drafts` table from the [learning sandbox](learning/README.md) (`chat_id` number, `text`, `status`, `payload` strings).
+3. The spreadsheet needs two sheets with a header row each:
+   - `Записи`: Номер, Дата, Початок, Кінець, Лікар, Кабінет, Клієнт, Процедура, Ціна, Статус, Створив, Створено. Format the date, start, end and created columns as **Plain text** (Format → Number → Plain text), or Sheets may convert a hand-typed value and the bot will report that row as unreadable.
+   - `Журнал`: Час, Адміністратор, Дія, Номер запису, Опис.
+
+   To cancel an appointment by hand, set its `Статус` to `Скасовано`; the bot then ignores the row.
+4. Import `n8n/booking.workflow.json` (**Workflows → Import from file**).
+5. Select your credentials in every Telegram, Google Sheets and OpenAI Chat Model node. In each Data Table node pick the matching table (the file holds `REPLACE_WITH_YOUR_<NAME>_TABLE`), and in the three Google Sheets nodes replace `REPLACE_WITH_YOUR_SPREADSHEET_ID` with the spreadsheet id.
+6. Activate the workflow. A Telegram bot has one webhook: if the learning sandbox workflow ("Clinic") uses the same bot token, deactivate it first or give this workflow its own bot.
+
+The administrator's name in `Створив` comes from the `admins` table (matched by Telegram id); an unknown id is written as the raw number.
+
+## Not covered yet
+
+- Searching for free slots, rescheduling, cancelling through the bot, and creating clients through the bot.
+- Restricting the bot to the Telegram ids in `admins`: any chat that can reach the bot can book.
+- Two administrators confirming the same slot at the same moment: the second check narrows the window to the gap between the read and the write, but Google Sheets gives no lock.
+- Extractor quality (names in other cases, relative dates) depends on the language model; the confirmation always shows the full date and time before anything is written.
+
+## Test results
+
+Run with `test_workflow` on the real Data Tables (fictional data) with the Telegram, OpenAI and Google Sheets nodes pinned:
+
+| Scenario | Result |
+|---|---|
+| Complete request, no doctor | 3 option buttons, draft created, button data carries the draft id |
+| Missing time | `Не вистачає: час`, no draft |
+| Unknown client | `Клієнта «…» не знайдено…`, no draft |
+| Namesakes | 2 client buttons, draft created |
+| Named doctor outside working hours | Reasons listed, no buttons, no other doctor offered |
+| **Ні** on a pending draft | Draft `cancelled`, nothing written to the sheets |
+| **Так** on a draft that is already `confirmed` | `Цей запис уже оброблено (статус: confirmed)`, nothing written |
+| **Так**, slot free | One row to `Записи`, one to `Журнал`, draft `confirmed`, reply `Запис №… створено` |
+| **Так**, same doctor and room taken beforehand | Nothing to `Записи`, `Відхилено` row to `Журнал`, draft `refused`, reply with the reason |
+
+Not yet verified live: the Telegram messages and keyboards as they look in the app, the OpenAI extraction on real messages, and the Google Sheets reads and writes (all pinned in these tests). The live run on the test spreadsheet is the remaining step.
