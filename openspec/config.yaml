@@ -35,5 +35,5 @@ operations:
   archive:
     guidance:
       - Sync delta specs to the main specs without asking for confirmation (equivalent to "Sync now"); still verify the main specs match the deltas. Ask only if a capability is sync-blocked.
-      - Commit the result (synced specs, the moved change, refreshed history/docs) without asking, using Conventional Commits, e.g. "docs(openspec): archive <change>".
+      - 'Commit the result (synced specs, the moved change, refreshed history/docs) without asking, using Conventional Commits, e.g. "docs(openspec): archive <change>".'
       - Never add Co-Authored-By or any other attribution or "Generated with" line to commit messages.
