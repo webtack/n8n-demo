@@ -16,7 +16,7 @@ The workflow export is `n8n/booking.workflow.json`; the logic lives in `n8n/book
 | Ask for a time that is already past | Replies `Цей час уже минув` |
 | Name a client that is not in `clients` (or is inactive) | Replies `Клієнта «…» не знайдено. Бот не створює клієнтів: …`; no client is created |
 | Name a surname shared by several clients | Shows one button per client, labelled with name and phone; continues after you pick one |
-| Name a doctor | Only that doctor is tried. If that doctor cannot take the slot, the bot lists the reasons and never offers another doctor |
+| Name a doctor | Only that doctor is tried. If that doctor cannot take the slot, the bot lists the reasons and never offers another doctor. The reason "процедура не виконується в цьому кабінеті" is shown only when no tried room allows the procedure |
 | Leave the doctor out | Every active doctor who performs the procedure is tried; options are ordered by the doctor's number of appointments that day (fewest first), then by doctor order, then room order |
 | Press an option button | Shows the confirmation: client with phone, procedure, doctor, room, date, start and end time, price, with **Так** / **Ні** |
 | Press **Ні** | Marks the draft `cancelled`; nothing is written |
@@ -64,7 +64,6 @@ Named doctor refused (Sunday, outside the doctor's working hours):
 Дата: 2026-12-06, 15:00-16:00
 Ціна: 800 грн
 Помилка: поза графіком роботи лікаря
-Помилка: процедура не виконується в цьому кабінеті
 ```
 
 Confirmed and written:
@@ -147,4 +146,17 @@ Run with `test_workflow` on the real Data Tables (fictional data) with the Teleg
 | **Так**, slot free | One row to `Записи`, one to `Журнал`, draft `confirmed`, reply `Запис №… створено` |
 | **Так**, same doctor and room taken beforehand | Nothing to `Записи`, `Відхилено` row to `Журнал`, draft `refused`, reply with the reason |
 
-Not yet verified live: the Telegram messages and keyboards as they look in the app, the OpenAI extraction on real messages, and the Google Sheets reads and writes (all pinned in these tests). The live run on the test spreadsheet is the remaining step.
+### Live run (2026-12-02)
+
+Run by the owner in Telegram against the test spreadsheet with fictional data. The replies below were seen in the app; the sheet rows were compared with the replies by the owner.
+
+| Scenario | Result |
+|---|---|
+| Named doctor (`Запиши Петренко до Коваля на масаж 2026-12-07 о 15:00`) | Two buttons, both Коваль (Кабінет 1 and 2); after the choice and **Так**: `Запис №1 створено`; the rows in `Записи` and `Журнал` match the reply |
+| No doctor named (`... на масаж 2026-12-08 о 11:00`) | Only Коваль offered (Бондар works from 12:00); `Запис №2 створено`; rows match |
+| Namesake (`Запиши Іваненко на масаж 2026-12-09 о 15:00`) | Two client buttons with different phones, then three options (Коваль 1, Коваль 2, Бондар 1); `Запис №3 створено` for the chosen client; rows match |
+| Refusal, Sunday (`... до Коваля ... 2026-12-06 о 15:00`) | Only `Помилка: поза графіком роботи лікаря`; nothing written. Before the fix the reply also listed "процедура не виконується в цьому кабінеті" (the room check of Кабінет 3); the workflow was updated and the rerun gave the single reason |
+| Refusal, slot taken (same named doctor, both rooms taken) | After `Запис №4 створено` the repeated request was refused with reasons; no other doctor was offered |
+| Time in the past | `Цей час уже минув`, nothing written |
+
+Not verified live: **Ні** and a second **Так** on the same message, a refusal at the **Так** step (slot taken between the confirmation and the button), a request with a missing time, an unknown client and a custom duration in the app. The first two are covered by the pinned tests above; the last three are pinned in the unit tests of `n8n/book-appointment.js` only.

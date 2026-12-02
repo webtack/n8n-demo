@@ -22,4 +22,4 @@
 ## 4. Documentation and live check
 
 - [x] 4.1 Add `docs/booking.md` (what the bot does, a message table like the sandbox README, how to import and configure, concrete examples including the refusal and namesake cases), and link it from `docs/README.md`, updating its "Current state" and "Not documented yet" sections. Verify: following the page on a clean n8n reproduces the documented replies.
-- [ ] 4.2 Live run by the owner on fictional data: a booking with a named doctor, one without, a namesake, a refusal. Verify: the rows in "Записи" and "Журнал" match what the bot said; record the results (and anything unverified live) in `docs/booking.md`.
+- [x] 4.2 Live run by the owner on fictional data: a booking with a named doctor, one without, a namesake, a refusal. Verify: the rows in "Записи" and "Журнал" match what the bot said; record the results (and anything unverified live) in `docs/booking.md`.

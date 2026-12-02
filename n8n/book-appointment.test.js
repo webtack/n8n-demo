@@ -138,6 +138,22 @@ test('buildOptions: named doctor outside working hours gives the reason, no subs
   assert.ok(r.reasons.some((x) => x.code === 'schedule' && x.message.includes('поза графіком роботи лікаря')));
 });
 
+test('buildOptions: a wrong-room reason is hidden when another room is allowed', () => {
+  // Sunday: the doctor does not work; Кабінет 3 also does not allow massage, but that is not the cause.
+  const r = buildOptions(makeData(), req({ doctor: 'Коваль', date: '2026-12-06' }), checkAppointment);
+  assert.deepEqual(r.options, []);
+  assert.ok(r.reasons.some((x) => x.code === 'schedule'));
+  assert.ok(!r.reasons.some((x) => x.code === 'room-not-allowed'));
+});
+
+test('buildOptions: the wrong-room reason stays when no room allows the procedure', () => {
+  const data = makeData();
+  data.procedureRooms = data.procedureRooms.filter((pr) => pr.procedure !== 'Масаж');
+  const r = buildOptions(data, req({ doctor: 'Коваль' }), checkAppointment);
+  assert.deepEqual(r.options, []);
+  assert.ok(r.reasons.some((x) => x.code === 'room-not-allowed'));
+});
+
 test('buildOptions: named doctor who does not perform the procedure', () => {
   const r = buildOptions(makeData(), req({ doctor: 'Шевчук' }), checkAppointment);
   assert.deepEqual(r.options, []);

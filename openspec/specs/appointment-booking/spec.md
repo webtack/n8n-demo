@@ -1,10 +1,10 @@
-# Spec Delta
+# appointment-booking Specification
 
 ## Purpose
 
 Defines how an administrator books an appointment at a given time through the Telegram bot: how the request is matched to a client, doctor and room, how options are offered and confirmed, and when the appointment is written.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Booking request
 The bot SHALL accept a free-text message from the administrator that names a client, a procedure, a date and a start time, and MAY name a doctor and a duration. The language model SHALL only extract these fields; every decision about validity and availability SHALL be made by deterministic checks against the reference data and the appointments. A request with a missing client, procedure, date or time SHALL get a reply that lists what is missing and SHALL NOT produce options or a draft. A procedure that is not in the procedure list SHALL be reported as unknown.
@@ -60,11 +60,15 @@ For a request the bot SHALL build candidate pairs of doctor and room and keep th
 - **THEN** the options and the appointment cover 30 minutes
 
 ### Requirement: Presenting options
-The bot SHALL order the accepted pairs by the number of non-cancelled appointments the doctor has that day, fewest first, then by the order of the doctors in the reference data, then by the order of the rooms. With no accepted pair the bot SHALL reply with the reasons given by the check, and when a named doctor was refused it SHALL NOT silently substitute another doctor. With one accepted pair the bot SHALL go straight to the confirmation. With several it SHALL show at most 3 options as buttons labelled with doctor and room, and SHALL show the confirmation after the administrator picks one. The order SHALL NOT depend on the language model.
+The bot SHALL order the accepted pairs by the number of non-cancelled appointments the doctor has that day, fewest first, then by the order of the doctors in the reference data, then by the order of the rooms. With no accepted pair the bot SHALL reply with the reasons given by the check, leaving out the reason that the procedure is not done in a room whenever the procedure is allowed in at least one tried room, and when a named doctor was refused it SHALL NOT silently substitute another doctor. With one accepted pair the bot SHALL go straight to the confirmation. With several it SHALL show at most 3 options as buttons labelled with doctor and room, and SHALL show the confirmation after the administrator picks one. The order SHALL NOT depend on the language model.
 
 #### Scenario: No accepted pair
 - **WHEN** the named doctor is outside working hours
 - **THEN** the bot replies with the reason "поза графіком роботи лікаря" and offers no buttons
+
+#### Scenario: Wrong room is not reported as a cause
+- **WHEN** the named doctor does not work that day and the procedure is not allowed in one of the tried rooms but is allowed in the others
+- **THEN** the reply gives the schedule reason and does not mention the room
 
 #### Scenario: One accepted pair
 - **WHEN** exactly one pair is accepted

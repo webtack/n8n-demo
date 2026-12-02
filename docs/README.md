@@ -6,7 +6,7 @@ Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool 
 
 The booking bot covers one path so far: **book an appointment at a given time** (see [booking.md](booking.md)). Searching for free slots, rescheduling and cancelling through the bot are not built yet. What exists today:
 
-- the booking bot: a Telegram bot in n8n that turns a free-text request into a checked booking, offers doctor and room options, and writes the confirmed appointment to the sheets "Записи" and "Журнал" of a test spreadsheet (fictional data; tested with pinned Telegram, OpenAI and Google Sheets nodes, live run on the test spreadsheet still to do);
+- the booking bot: a Telegram bot in n8n that turns a free-text request into a checked booking, offers doctor and room options, and writes the confirmed appointment to the sheets "Записи" and "Журнал" of a test spreadsheet (fictional data; tested with pinned Telegram, OpenAI and Google Sheets nodes and run live in Telegram on the test spreadsheet, see the test results in booking.md);
 - a learning sandbox: a Telegram bot in n8n that turns a free-text message into a draft booking and confirms it with a button (fictional data, nothing is written to a schedule);
 - a connected Google service account in n8n, ready to read and write a spreadsheet;
 - the clinic's reference data (clients, doctors, rooms, procedures, their links, working hours, administrators) kept in n8n Data Tables, filled with fictional data, with a normaliser that feeds the appointment check and reports broken records;

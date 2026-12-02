@@ -15,6 +15,8 @@ const STATUS_CONFIRMED = 'Підтверджено';
 const STATUS_CANCELLED = 'Скасовано';
 /** Maximum number of options shown to the administrator. */
 const MAX_OPTIONS = 3;
+/** Code of the check's "procedure is not done in this room" refusal. */
+const ROOM_NOT_ALLOWED = 'room-not-allowed';
 /** Column headers of the sheet "Записи", in order. Rows read from the sheet are keyed by them. */
 const COLUMNS = ['Номер', 'Дата', 'Початок', 'Кінець', 'Лікар', 'Кабінет', 'Клієнт', 'Процедура', 'Ціна', 'Статус', 'Створив', 'Створено'];
 
@@ -158,7 +160,8 @@ function validateRequest(request, procedures, now) {
  *   The appointment check, `checkAppointment`.
  * @returns {{options: {doctor: string, room: string}[], reasons: {code: string, message: string}[]}}
  *   `options` has at most 3 pairs; when it is empty, `reasons` holds the distinct reasons from the check
- *   (or `doctor` / `skill` when no doctor qualifies at all).
+ *   (or `doctor` / `skill` when no doctor qualifies at all). The "procedure is not done in this room" reason
+ *   is left out when the procedure is allowed in at least one tried room, so only real causes are shown.
  * @example
  * const { options } = buildOptions(data, { client, procedure: 'Масаж', date: '2026-12-07', start: '10:00',
  *   end: '11:00' }, checkAppointment);
@@ -189,6 +192,8 @@ function buildOptions(data, request, check) {
     .filter((a) => a.status !== STATUS_CANCELLED && a.doctor === doctor && a.date === request.date).length;
 
   const accepted = [];
+  let pairs = 0;
+  let roomRefusals = 0;
   candidates.forEach((d) => {
     rooms.forEach((room) => {
       const result = check(data, {
@@ -196,17 +201,26 @@ function buildOptions(data, request, check) {
         client: request.client, procedure: request.procedure, status: STATUS_CONFIRMED,
       });
       if (result.ok) accepted.push({ doctor: d.name, room: room.name, load: load(d.name), d: d.index, r: room.index });
-      else result.reasons.forEach(addReason);
+      else {
+        if (result.reasons.some((x) => x.code === ROOM_NOT_ALLOWED)) roomRefusals += 1;
+        result.reasons.forEach(addReason);
+      }
+      pairs += 1;
     });
   });
   if (accepted.length === 0 && rooms.length === 0) {
     addReason({ code: 'room', message: 'Помилка: немає активних кабінетів' });
   }
 
+  // A "wrong room" reason is noise when the procedure can be done in some other room: the room check runs
+  // before the schedule and conflict checks, so a pair without it was refused for a different, real reason.
+  const visible = accepted.length === 0 && roomRefusals > 0 && roomRefusals < pairs
+    ? reasons.filter((x) => x.code !== ROOM_NOT_ALLOWED) : reasons;
+
   accepted.sort((a, b) => a.load - b.load || a.d - b.d || a.r - b.r);
   return {
     options: accepted.slice(0, MAX_OPTIONS).map(({ doctor, room }) => ({ doctor, room })),
-    reasons: accepted.length === 0 ? reasons : [],
+    reasons: accepted.length === 0 ? visible : [],
   };
 }
 
