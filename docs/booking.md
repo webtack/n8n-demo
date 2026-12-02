@@ -1,15 +1,30 @@
 # Booking bot: book an appointment at a given time
 
-A Telegram bot for the clinic administrator. The administrator writes in free text who to book, for which procedure, on which day and at what time (optionally with a doctor and a duration). The bot finds a doctor and room that pass the appointment check, shows the booking, and writes it to Google Sheets only after the administrator presses **Так**.
+A Telegram bot for the clinic administrator; nobody else can use it (see "Who may use the bot"). The administrator writes in free text who to book, for which procedure, on which day and at what time (optionally with a doctor and a duration). The bot finds a doctor and room that pass the appointment check, shows the booking, and writes it to Google Sheets only after the administrator presses **Так**.
 
 Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor and duration). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
 
 The workflow export is `n8n/booking.workflow.json`; the logic lives in `n8n/book-appointment.js` (tested with `node --test n8n/`).
 
+## Who may use the bot
+
+Only people with an **active** record in the Data Table `admins` (matched by Telegram user id; see [reference-data.md](reference-data.md#everyday-use) for adding and deactivating one). Every message and every button press is checked before anything else, and the table is read each time, so a change applies to the next message.
+
+Anyone else gets only this reply, with their own Telegram id; no language model is called, nothing is read about clients and nothing is written:
+
+```
+Запиши Петренко на масаж 2026-12-07 о 15:00
+
+Доступ лише для адміністраторів. Ваш Telegram id: 123456789
+```
+
+A button pressed by such a person changes neither the draft nor the message with the buttons. If the table `admins` cannot be read, nobody gets a reply and the execution is marked failed in n8n.
+
 ## What the bot does
 
 | You do | Bot does |
 |---|---|
+| Write or press a button without an active record in `admins` | Replies `Доступ лише для адміністраторів. Ваш Telegram id: …` and does nothing else |
 | Send a complete request, e.g. `Запиши Петренко на масаж 2026-12-07 о 15:00` | Matches the client, finds doctor and room pairs that pass the check, then shows the booking (one pair) or up to 3 options as buttons |
 | Send a request with something missing, e.g. no time | Replies `Розібрано: …` with the parsed fields and `Не вистачає: час`; nothing is saved |
 | Name a procedure that is not in the `procedures` table | Replies `Процедуру «…» не знайдено` |
@@ -98,7 +113,11 @@ The examples above use the fictional seed data (`n8n/seed/reference-data.seed.js
 
 ```
 Telegram Trigger (message + callback_query)
-  -> Button?
+  -> Get access list (table "admins") -> Check access -> Allowed?
+       no  -> Refused button? -- yes -> Answer refused query -> Send refusal
+                              \- no  -> Send refusal
+       yes -> Button?
+  Button?
        yes -> Answer Query -> Edit progress -> Get draft ------------------------+
        no  -> Has text? -> Extract booking (LLM) ---------------+
                                                                 v
@@ -112,6 +131,7 @@ Telegram Trigger (message + callback_query)
   Build message -> Keyboard layout -> one of the Send nodes (plain, confirm, or 2..8 option buttons)
 ```
 
+- `Check access` is a Code node built from `check-access.src.js` and the module `n8n/access.js`. `Get access list` and `Check access` stop the execution on an error, so a failed read lets nobody in. The refusal text is in `send-refusal.text.txt`.
 - `Decide` is a Code node that holds `buildReferenceData`, `checkAppointment` and `handleEvent` (the files `n8n/reference-data.js`, `n8n/check-appointment.js` and `n8n/book-appointment.js` with comments removed). It writes nothing; it returns the reply, the draft change and the rows to append.
 - All logic of the workflow is also kept in files under `n8n/nodes/booking/`, so it can be read and debugged outside n8n (a line number in an n8n error is the line in the file):
   - `decide.js` (`Decide`) and `build-message.js` (`Build message`): exactly the code in the nodes. `decide.js` is built from `decide.src.js` plus the modules `reference-data.js`, `check-appointment.js` and `book-appointment.js` (comments kept); the `Check` node of the reference-data workflow is `n8n/nodes/reference-data-check/check.js`, built from `check.src.js`.
@@ -134,14 +154,15 @@ Telegram Trigger (message + callback_query)
    To cancel an appointment by hand, set its `Статус` to `Скасовано`; the bot then ignores the row.
 4. Import `n8n/booking.workflow.json` into a **new** workflow (**Create workflow → Import from file**). Importing into a workflow that already has nodes adds a second copy of every node; deactivate and delete the old Booking after the new one works (a Telegram bot has one webhook).
 5. The export already carries the ids of the project's n8n: the eleven Data Tables, the test spreadsheet and the Telegram, Google Service Account and OpenAI credentials. Check that each node shows its credential and table. On another n8n, select your own credentials and tables in those nodes (the ids will not resolve there).
-6. Activate the workflow. A Telegram bot has one webhook: if the learning sandbox workflow ("Clinic") uses the same bot token, deactivate it first or give this workflow its own bot.
+6. Add your own Telegram id to the table `admins` (`active` = `true`) before using the bot. The seeded ids are fictional, so without this the bot refuses you too; its refusal shows your id.
+7. Activate the workflow. A Telegram bot has one webhook: if the learning sandbox workflow ("Clinic") uses the same bot token, deactivate it first or give this workflow its own bot.
 
 The administrator's name in `Створив` comes from the `admins` table (matched by Telegram id); an unknown id is written as the raw number.
 
 ## Not covered yet
 
 - Searching for free slots, rescheduling, cancelling through the bot, and creating clients through the bot.
-- Restricting the bot to the Telegram ids in `admins`: any chat that can reach the bot can book.
+- Roles among administrators: in a shared chat any administrator can press the buttons of another one's request.
 - Two administrators confirming the same slot at the same moment: the second check narrows the window to the gap between the read and the write, but Google Sheets gives no lock.
 - Extractor quality (names in other cases, relative dates) depends on the language model; the confirmation always shows the full date and time before anything is written.
 
@@ -174,4 +195,20 @@ Run by the owner in Telegram against the test spreadsheet with fictional data. T
 | Refusal, slot taken (same named doctor, both rooms taken) | After `Запис №4 створено` the repeated request was refused with reasons; no other doctor was offered |
 | Time in the past | `Цей час уже минув`, nothing written |
 
-Not verified live: **Ні** and a second **Так** on the same message, a refusal at the **Так** step (slot taken between the confirmation and the button), a request with a missing time, an unknown client and a custom duration in the app. The first two are covered by the pinned tests above; the last three are pinned in the unit tests of `n8n/book-appointment.js` only.
+### Live run of the access check (2026-12-02)
+
+Run by the owner in Telegram after importing the workflow; the outcomes below were read from the n8n executions (185-200).
+
+| Scenario | Result |
+|---|---|
+| Active administrator: request, option, **Так** | Processed as before; appointment created, `Створив` holds the name from `admins` |
+| Active administrator: request, option, **Ні** | Draft `cancelled`, nothing appended |
+| Deactivated record: two text requests | Only the refusal with the sender's id; the run goes `Get access list` -> `Check access` -> `Allowed?` -> `Refused button?` -> `Send refusal`, with no language model, draft, client or sheet node |
+| A second Telegram account that is not in `admins` sends `/start` | The same refusal with that account's id |
+| Record activated again | The next request is processed |
+| Deactivated record presses an option button | The press is answered and only the refusal is sent; no draft, client or sheet node runs; the message with the buttons is not edited |
+| Record activated again, the same buttons are pressed | The option opens the confirmation and **Так** creates the appointment |
+
+Not run live: a button press by a second person in a shared chat (the sender rule is covered by the unit tests) and a failed read of `admins`.
+
+Not verified live (booking, first run): **Ні** and a second **Так** on the same message, a refusal at the **Так** step (slot taken between the confirmation and the button), a request with a missing time, an unknown client and a custom duration in the app. The first two are covered by the pinned tests above; the last three are pinned in the unit tests of `n8n/book-appointment.js` only.

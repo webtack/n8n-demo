@@ -2,7 +2,7 @@
 
 The clinic's reference data lives in n8n **Data Tables**, one table per list. They are the source of truth: the appointment check reads them and never reads a spreadsheet for this data. Why: [decisions/data-storage.md](decisions/data-storage.md).
 
-All values below are **fictional** test data. The clinic's real data has not been loaded.
+All values below are **fictional** test data. The clinic's real data has not been loaded. The one exception is `admins`, which may also hold the real Telegram ids of people who test the bot: keep those only in the n8n table, never in the repository.
 
 ## The tables
 
@@ -38,13 +38,21 @@ Edit the tables in n8n: **Data tables**, open the table, edit in the grid.
 2. `last_name` = `Коваленко`, `first_name` = `Ольга`, `phone` = `+380 50 000 00 07`, `note` empty or free text, `active` = `true` (leave nothing unset).
 3. The booking check now accepts the label `Коваленко Ольга · +380 50 000 00 07`. A second client with the same name and phone is reported as a duplicate; a namesake needs a different phone.
 
+**Add an administrator** (lets a person use the booking bot, see [booking.md](booking.md#who-may-use-the-bot)):
+
+1. Ask the person to send the bot any message. The reply `Доступ лише для адміністраторів. Ваш Telegram id: 123456789` shows their id.
+2. Open the `admins` table and add a row: `name` = how they appear in the column `Створив`, `telegram_id` = `123456789`, `active` = `true`.
+3. Their next message is processed.
+
+To take access away, set `active` to `false`.
+
 **Add a doctor:** add a row to `doctors` (`active` = `true`), then rows in `doctor_procedures` (what they perform) and `work_schedule` (one row per weekday). A doctor without procedures or hours cannot be booked.
 
 **Add a procedure:** add a row to `procedures`, at least one row to `procedure_rooms` (empty room for any room) and one row to `doctor_procedures`. Otherwise the check reports it as a procedure that cannot be booked.
 
 **Change a record:** edit the cell. Do not edit a name that other tables or old appointments refer to, see the next point.
 
-**Deactivate a record** (a doctor who left, a closed room, a client who asked to be removed): set `active` to `false`. An inactive client is no longer offered, an inactive doctor is reported as not available, an inactive room counts as not existing for new bookings.
+**Deactivate a record** (a doctor who left, a closed room, a client who asked to be removed): set `active` to `false`. An inactive client is no longer offered, an inactive doctor is reported as not available, an inactive room counts as not existing for new bookings, an inactive administrator can no longer use the bot.
 
 **Do not delete and do not rename.** Appointments store names, so deleting or renaming a record would leave old appointments pointing at something that no longer exists. Rename is a planned feature (it would rewrite old appointments); until then deactivate the old record and add a new one.
 

@@ -7,7 +7,7 @@
       "type": "n8n-nodes-base.telegramTrigger",
       "typeVersion": 1.5,
       "position": [
-        0,
+        -660,
         0
       ],
       "parameters": {
@@ -102,7 +102,7 @@
             {
               "keyName": "id",
               "condition": "eq",
-              "keyValue": "={{ Number($(\"Telegram Trigger\").item.json.callback_query.data.split(\":\")[1]) }}"
+              "keyValue": "={{ Number($(\"Telegram Trigger\").first().json.callback_query.data.split(\":\")[1]) }}"
             }
           ]
         },
@@ -178,7 +178,7 @@
         300
       ],
       "parameters": {
-        "text": "={{ $('Telegram Trigger').item.json.message.text }}",
+        "text": "={{ $('Telegram Trigger').first().json.message.text }}",
         "attributes": {
           "attributes": [
             {
@@ -3092,13 +3092,164 @@
       "parameters": {
         "resource": "message",
         "operation": "editMessageText",
-        "chatId": "={{ $('Telegram Trigger').item.json.callback_query.message.chat.id }}",
-        "messageId": "={{ $('Telegram Trigger').item.json.callback_query.message.message_id }}",
+        "chatId": "={{ $('Telegram Trigger').first().json.callback_query.message.chat.id }}",
+        "messageId": "={{ $('Telegram Trigger').first().json.callback_query.message.message_id }}",
         "messageType": "message",
         "text": "⏳ Опрацьовую…",
         "additionalFields": {}
       },
       "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "id": "5a6fcbf8-196f-4758-b3d1-5e41d44f79d2",
+      "name": "Get access list",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "REPLACE_WITH_YOUR_ADMINS_TABLE",
+          "cachedResultName": "admins"
+        },
+        "returnAll": true
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "4c54c8c4-1d4a-4a03-a26c-e757ffe4eb2e",
+      "name": "Check access",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "// Access gate: decide whether the sender may use the bot. Passes the trigger item through with an `access` object.\n// ---- access.js (bundled by sync-code-nodes.js; edit the module, not this copy) ----\nconst { checkAccess } = (() => { const module = undefined;\n/**\n * Who may use the booking bot: the sender of a Telegram update against the rows of the `admins` table.\n * Pure: used by the `Check access` node of the booking workflow before anything else happens.\n */\n\n/** Whether the `active` flag of a row is on: boolean true or the text \"так\" / \"true\" (as in reference-data.js). */\nfunction isOn(value) {\n  return value === true || ['так', 'true'].includes(String(value ?? '').trim().toLowerCase());\n}\n\n/**\n * Decide whether the sender of a Telegram update may use the bot.\n * The sender is the person who sent the message or pressed the button, never the chat.\n *\n * @param {object} update The Telegram update: `message` ({from, chat}) or `callback_query` ({from, message: {chat}}).\n * @param {object[]} adminRows Rows of the table `admins` ({name, telegram_id, active}); empty objects are ignored.\n * @returns {{allowed: boolean, userId: *, chatId: *, isButton: boolean}} `allowed` is true only when an active row\n *   has the sender's id; an update without a sender id is not allowed.\n * @example\n * checkAccess({ message: { from: { id: 7 }, chat: { id: 7 } } }, [{ name: 'А', telegram_id: 7, active: true }]);\n * // { allowed: true, userId: 7, chatId: 7, isButton: false }\n */\nfunction checkAccess(update, adminRows) {\n  const isButton = Boolean(update?.callback_query);\n  const event = isButton ? update.callback_query : update?.message;\n  const userId = event?.from?.id;\n  const chatId = isButton ? event.message?.chat?.id : event?.chat?.id;\n  const allowed = userId !== undefined && userId !== null\n    && (adminRows || []).some((row) => isOn(row.active) && String(row.telegram_id ?? '').trim() === String(userId));\n  return { allowed, userId, chatId, isButton };\n}\n\nreturn { checkAccess }; })();\n// ---- end of access.js ----\nconst update = $('Telegram Trigger').first().json;\nconst access = checkAccess(update, $('Get access list').all().map((i) => i.json));\nreturn [{ json: { ...update, access }, pairedItem: { item: 0 } }];\n"
+      }
+    },
+    {
+      "id": "36e54b04-fc8d-47a7-b66d-cdbe64f3c939",
+      "name": "Allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "allowed",
+              "leftValue": "={{ $json.access.allowed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "0ecbdff1-b10f-4531-a0a5-13608f0684f7",
+      "name": "Refused button?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        -500
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "refused-button",
+              "leftValue": "={{ $json.access.isButton }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "a39449a7-94db-423c-bca4-f0bdecf78f48",
+      "name": "Answer refused query",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        440,
+        -600
+      ],
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{ $json.callback_query.id }}",
+        "additionalFields": {}
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "id": "735e02cc-4832-4499-ba54-d4eced0e46ee",
+      "name": "Send refusal",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        -500
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Check access').first().json.access.chatId }}",
+        "text": "=Доступ лише для адміністраторів. Ваш Telegram id: {{ $('Check access').first().json.access.userId }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
       "credentials": {
         "telegramApi": {
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
@@ -3112,7 +3263,7 @@
       "main": [
         [
           {
-            "node": "Button?",
+            "node": "Get access list",
             "type": "main",
             "index": 0
           }
@@ -3900,6 +4051,75 @@
         [
           {
             "node": "Get draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get access list": {
+      "main": [
+        [
+          {
+            "node": "Check access",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check access": {
+      "main": [
+        [
+          {
+            "node": "Allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Allowed?": {
+      "main": [
+        [
+          {
+            "node": "Button?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Refused button?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Refused button?": {
+      "main": [
+        [
+          {
+            "node": "Answer refused query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send refusal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer refused query": {
+      "main": [
+        [
+          {
+            "node": "Send refusal",
             "type": "main",
             "index": 0
           }
