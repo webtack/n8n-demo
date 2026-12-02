@@ -53,6 +53,12 @@ These rules apply to this project. They are a local copy of the owner's global w
 - A new or changed node is not done until its file exists and matches the workflow export: edit the file or module, run `node n8n/sync-code-nodes.js --build` and `--apply` (or `--write` after editing in n8n), and add any new Code node, prompt or parameter file to `n8n/sync-code-nodes.js`. `node --test n8n/` must pass, since it fails on a file that differs from its workflow export.
 - Never leave logic only inside the workflow JSON. Trivial plumbing expressions (`{{ $json.text }}`) are listed in the generated `expressions.md` and need no file of their own.
 
+## n8n workflow changes: local file, owner imports
+
+- A workflow change is made only in the local export `n8n/<workflow>.workflow.json` (and its node files, see above). The owner imports the file into n8n; the assistant does not change the live workflow.
+- Do not edit the live n8n instance through the n8n MCP server (`update_workflow`, `create_workflow_from_code`, `publish_workflow` and similar). Reading is allowed: workflow details, executions and their data, to check what happened after the owner ran a test.
+- The export carries the ids of the project's n8n (data tables, spreadsheet, credentials), so it imports as is. Import it into a new workflow, or empty the existing canvas first (select all, delete): importing onto existing nodes adds a second copy of every node.
+
 ## Git
 
 - Commit only when the owner explicitly asks. Do not stage or commit automatically. The only exception is an OpenSpec archive, which commits on its own (see above).

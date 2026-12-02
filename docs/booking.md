@@ -23,6 +23,10 @@ The workflow export is `n8n/booking.workflow.json`; the logic lives in `n8n/book
 | Press **Так** | Reads the appointments again and re-runs the check. If it passes, appends a row to `Записи` and a row to `Журнал` and replies `Запис №N створено …`. If the slot was taken meanwhile, writes nothing to `Записи`, appends a `Відхилено` row to `Журнал` and replies `Не вдалося записати: місце вже недоступне.` with the reasons |
 | Press a button on a draft that is already handled | Replies `Цей запис уже оброблено (статус: …)`; no second row is written |
 | A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written |
+| Send any text message | At once shows `⏳ Опрацьовую…`. The final reply (options, confirmation, refusal) replaces that message by editing it, so one request leaves one message in the chat |
+| Press any button | At once edits the message that carried the button into `⏳ Опрацьовую…` (the old buttons disappear, so the same button cannot be pressed twice), then edits it into the result |
+| Telegram refuses the edit, or `⏳ Опрацьовую…` could not be sent | The reply is sent as a new message, so it is never lost |
+| A step fails after `⏳ Опрацьовую…` was shown (for example a table cannot be read) | Replaces that message (or the message with the pressed button, without its buttons) with `⚠️ Не вдалося опрацювати запит. Спробуйте ще раз. (помилка №<number>)`. The number is the id of the failed execution in n8n's Executions list, where it stays marked as failed |
 
 The duration is the procedure's default (`procedures.duration_min`) unless the message states one (for example `на 30 хвилин`). The price written to the sheet is the procedure's price at the moment of booking.
 
@@ -66,6 +70,17 @@ Named doctor refused (Sunday, outside the doctor's working hours):
 Помилка: поза графіком роботи лікаря
 ```
 
+Progress and failure (one message, edited in place):
+
+```
+Запиши Петренко на масаж 2026-12-07 о 15:00
+
+⏳ Опрацьовую…            <- appears at once, then is replaced by the options
+⚠️ Не вдалося опрацювати запит. Спробуйте ще раз. (помилка №1234)   <- if a step failed instead
+```
+
+The failure notice covers the language model, the reference-table and `Записи` reads, the decision step, the writes to `Записи`, `Журнал` and the drafts table, and the reply builder. If sending or editing the Telegram message itself fails, the failure is only in the n8n Executions list. If no `⏳ Опрацьовую…` was shown, nothing is edited or sent.
+
 Confirmed and written:
 
 ```
@@ -84,7 +99,7 @@ The examples above use the fictional seed data (`n8n/seed/reference-data.seed.js
 ```
 Telegram Trigger (message + callback_query)
   -> Button?
-       yes -> Answer Query -> Get draft ------------------------+
+       yes -> Answer Query -> Edit progress -> Get draft ------------------------+
        no  -> Has text? -> Extract booking (LLM) ---------------+
                                                                 v
   Get clients ... Get admins (10 Data Tables) -> Get appointments (sheet "Записи") -> Decide
@@ -117,8 +132,8 @@ Telegram Trigger (message + callback_query)
    - `Журнал`: Час, Адміністратор, Дія, Номер запису, Опис.
 
    To cancel an appointment by hand, set its `Статус` to `Скасовано`; the bot then ignores the row.
-4. Import `n8n/booking.workflow.json` (**Workflows → Import from file**).
-5. Select your credentials in every Telegram, Google Sheets and OpenAI Chat Model node. In each Data Table node pick the matching table (the file holds `REPLACE_WITH_YOUR_<NAME>_TABLE`), and in the three Google Sheets nodes replace `REPLACE_WITH_YOUR_SPREADSHEET_ID` with the spreadsheet id.
+4. Import `n8n/booking.workflow.json` into a **new** workflow (**Create workflow → Import from file**). Importing into a workflow that already has nodes adds a second copy of every node; deactivate and delete the old Booking after the new one works (a Telegram bot has one webhook).
+5. The export already carries the ids of the project's n8n: the eleven Data Tables, the test spreadsheet and the Telegram, Google Service Account and OpenAI credentials. Check that each node shows its credential and table. On another n8n, select your own credentials and tables in those nodes (the ids will not resolve there).
 6. Activate the workflow. A Telegram bot has one webhook: if the learning sandbox workflow ("Clinic") uses the same bot token, deactivate it first or give this workflow its own bot.
 
 The administrator's name in `Створив` comes from the `admins` table (matched by Telegram id); an unknown id is written as the raw number.

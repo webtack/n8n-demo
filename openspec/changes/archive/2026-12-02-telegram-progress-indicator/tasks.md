@@ -1,0 +1,27 @@
+## 1. Check the platform rules
+
+- [x] 1.1 Read the Telegram Bot API documentation for `editMessageText` and `answerCallbackQuery`, and the n8n Telegram node options (edit message text with inline keyboard, text on answer query, error output); record the confirmed rules in `design.md` and fix any decision that does not hold. Verification: design.md contains no "not yet confirmed" items for these points.
+- [x] 1.2 Read `n8n/booking.workflow.json` and list every expression that reads the previous node's item after `Has text?` (for example `Extract booking` text); record the list in `design.md`. Verification: the list is complete against `expressions.md`.
+
+## 2. Message id logic
+
+- [x] 2.1 Add a pure function in `n8n/` that picks `messageId` and `mode` (callback message id, placeholder id, or none -> `send`), with English JSDoc and `@example`; wire it into `n8n/nodes/booking/build-message.js` (source in `build-message.js` bundled by the sync script). Verification: new tests in `n8n/` for text with placeholder, callback, and failed placeholder; `node --test n8n/` for the touched test files; code and JSDoc commented.
+- [x] 2.2 Confirm `handleEvent` and its tests are untouched by grepping its consumers. Verification: `node --test n8n/book-appointment.flow.test.js n8n/book-appointment.test.js` still passes.
+
+## 3. Workflow
+
+- [x] 3.1 Add `Send progress` after `Has text?` (`onError: continueRegularOutput`) and rewrite the expressions found in 1.2 to read `Telegram Trigger` explicitly. Verification: node and expressions are in `n8n/nodes/booking/expressions.md` after `node n8n/sync-code-nodes.js --write`.
+- [x] 3.2 Show the progress on a button press: `Answer Query` has no text; `Edit progress` after it edits the pressed message into "⏳ Опрацьовую…" (no keyboard, `onError: continueRegularOutput`). Verification: node and expressions are in `expressions.md`, its text in the sync script's parameter files; `node n8n/sync-code-nodes.js` reports no difference.
+- [x] 3.3 Add the `edit` branch to `Keyboard layout` and the `Edit *` nodes with `onError: continueErrorOutput` whose error output goes to the matching `Send *` node; add every new Code node, prompt or parameter file to `n8n/sync-code-nodes.js`. Verification: `node n8n/sync-code-nodes.js --build` and `--apply` report no difference and `node --test n8n/` passes (the code-nodes test fails on a file that differs from its workflow export).
+- [x] 3.4 Run the changed workflow in n8n on the test spreadsheet: a complete request, a refused request, a button press, a placeholder failure and an identical-text edit. Verification: each scenario of the "Progress indicator" requirement is observed in Telegram and the results are noted. Result (2026-12-02): observed in Telegram and in executions 164-171 and 176-178: a complete request, a refused request, a button press (progress on the pressed message), an already handled button. NOT run, skipped by the owner: failed progress message, refused edit (identical text or deleted message).
+
+## 4. Failure handling
+
+- [x] 4.1 In `n8n/booking.workflow.json` set `onError: continueErrorOutput` on the nodes listed in design decision 7 and route every error output to a new `If` `Message to replace?` (message id present: text request `Send progress` `message_id` with chat id from `Telegram Trigger`, button press `callback_query.message`); true -> `Failure notice` (`editMessageText`, no keyboard, text with `$execution.id`) -> `Stop and Error`; false -> `Stop and Error`. Put the notice text in a parameter file and add it to `PARAM_FILES` in `n8n/sync-code-nodes.js`. Verification: `node n8n/sync-code-nodes.js --apply`, `--write` and the check report no difference; the new expressions are in `n8n/nodes/booking/expressions.md`.
+- [x] 4.2 Remove the separate error workflow: delete `n8n/booking-error.workflow.json`, `n8n/stuck-message.js`, `n8n/stuck-message.test.js` and `n8n/nodes/booking-error/`, and its entries in `CODE_NODES`, `PARAM_FILES` and `EXPRESSION_LISTS` of `n8n/sync-code-nodes.js`. Verification: `node n8n/sync-code-nodes.js` reports no difference and `node --test n8n/` passes.
+- [x] 4.3 Import the changed Booking workflow into n8n and delete the imported `Booking error handler` workflow; no credential or Settings change is needed. Verification: the owner performs it; Booking opens without credential errors.
+- [x] 4.4 Force a failure in n8n (for example point one table node at a missing table) for a text request and for a button press. Verification: each scenario of the "Failure notice" requirement is observed in Telegram, the "Nothing to replace" case is observed in the execution list, the execution is marked failed in every case, and the results are noted. Result (2026-12-02): observed for a text request (execution 180: progress replaced with the failure notice, error number equals the execution id, execution marked failed). NOT run, skipped by the owner: failure of a button press and "Nothing to replace". The updated `Stop and Error` message (reads both outputs of `Message to replace?`) is not yet checked in n8n.
+
+## 5. Documentation
+
+- [x] 5.1 Update `docs/booking.md` (the "What the bot does" table and an example) with the progress message, the edit-in-place reply, the "⏳ Опрацьовую…" shown on the pressed message, the fallback to a new message and the failure notice (which nodes are covered, the error number is the n8n execution id). Verification: the page matches the behaviour seen in 3.4 and 4.4; `docs/README.md` still links to it.

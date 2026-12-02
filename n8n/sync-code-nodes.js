@@ -5,10 +5,10 @@
  * list of all other expressions (`expressions.md`).
  *
  * Each file is exactly what is pasted into the node, so a line number in an n8n error is the line
- * in the file. `Decide` and `Check` are built from a source file (`decide.src.js`, `check.src.js`):
+ * in the file. `Decide`, `Build message` and `Check` are built from a source file (`decide.src.js`, `check.src.js`):
  * a line `// @include <module>.js <exportName>` is replaced by that pure module (comments kept)
  * wrapped in `const { <exportName> } = (() => { ... })();`. The modules stay the tested source of
- * the logic. `Build message` has no module, its file is its source.
+ * the logic.
  *
  * Usage:
  *   node n8n/sync-code-nodes.js            check: exit 1 and list every file that differs
@@ -26,7 +26,8 @@ const path = require('path');
 /** Code nodes: workflow file name (without `.workflow.json`), node name, file under `n8n/nodes/`. */
 const CODE_NODES = [
   { workflow: 'booking', node: 'Decide', file: 'booking/decide.js', src: 'booking/decide.src.js' },
-  { workflow: 'booking', node: 'Build message', file: 'booking/build-message.js' },
+  { workflow: 'booking', node: 'Build message', file: 'booking/build-message.js', src: 'booking/build-message.src.js' },
+  { workflow: 'booking', node: 'Resend as new', file: 'booking/resend-as-new.js' },
   { workflow: 'reference-data-check', node: 'Check', file: 'reference-data-check/check.js', src: 'reference-data-check/check.src.js' },
 ];
 
@@ -37,6 +38,9 @@ const CODE_NODES = [
 const PARAM_FILES = [
   { workflow: 'booking', node: 'Extract booking', param: ['options', 'systemPromptTemplate'], file: 'booking/extract-booking.prompt.txt', prefix: '=', json: false },
   { workflow: 'booking', node: 'Extract booking', param: ['attributes'], file: 'booking/extract-booking.attributes.json', prefix: '', json: true },
+  { workflow: 'booking', node: 'Send progress', param: ['text'], file: 'booking/send-progress.text.txt', prefix: '', json: false },
+  { workflow: 'booking', node: 'Edit progress', param: ['text'], file: 'booking/edit-progress.text.txt', prefix: '', json: false },
+  { workflow: 'booking', node: 'Failure notice', param: ['text'], file: 'booking/failure-notice.text.txt', prefix: '=', json: false },
 ];
 
 /** Workflows whose expressions are listed in `nodes/<workflow>/expressions.md`. */
