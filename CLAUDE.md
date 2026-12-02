@@ -47,6 +47,12 @@ These rules apply to this project. They are a local copy of the owner's global w
 - On archive, sync delta specs to the main specs without asking for confirmation (equivalent to "Sync now"); still verify the main specs match the deltas. Ask only if a capability is sync-blocked.
 - Archiving a change commits the result (synced specs, the moved change, refreshed history/docs) without asking for confirmation, using Conventional Commits (e.g. `docs(openspec): archive <change>`).
 
+## n8n logic lives in files
+
+- Everything that holds logic in an n8n workflow is also kept as files in the project, so it can be read, debugged and reviewed outside n8n: the code of every Code node, language-model prompts and extracted fields, and the expressions of the other nodes. Files live under `n8n/nodes/<workflow>/`; pure logic lives in tested modules in `n8n/` that the node files bundle.
+- A new or changed node is not done until its file exists and matches the workflow export: edit the file or module, run `node n8n/sync-code-nodes.js --build` and `--apply` (or `--write` after editing in n8n), and add any new Code node, prompt or parameter file to `n8n/sync-code-nodes.js`. `node --test n8n/` must pass, since it fails on a file that differs from its workflow export.
+- Never leave logic only inside the workflow JSON. Trivial plumbing expressions (`{{ $json.text }}`) are listed in the generated `expressions.md` and need no file of their own.
+
 ## Git
 
 - Commit only when the owner explicitly asks. Do not stage or commit automatically. The only exception is an OpenSpec archive, which commits on its own (see above).

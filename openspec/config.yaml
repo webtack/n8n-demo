@@ -20,6 +20,7 @@ rules:
     - Every task that adds or changes public code includes English comments and JSDoc/PHPDoc (with @example where usage is not obvious) and states it in its verification.
     - Every task group that changes public behaviour updates the matching docs itself; do not defer documentation to a final group.
     - 'Docs means docs/: it explains what the project is and how to use it, with the needed instructions and concrete examples. A task that changes what a user does or sees updates the matching docs/ page and its examples (docs/README.md is the entry point).'
+    - 'A task that adds or changes an n8n workflow node keeps its logic in files too: Code node code, prompts and extracted fields under n8n/nodes/<workflow>/ (pure logic in tested modules in n8n/), synced with the workflow export by node n8n/sync-code-nodes.js (--build, --apply); the task states this in its verification, and node --test n8n/ must pass.'
     - Each task's verification runs only the tests of the changed area (a test path or a name filter); the whole suite only for project-wide changes (schema/migrations, shared test helpers and fixtures, test configuration, dependencies, global middleware, providers, configuration, authentication).
 
 # Per-operation guidance
@@ -27,6 +28,7 @@ operations:
   apply:
     guidance:
       - Before marking a task done, check that its code is commented and its docs are updated.
+      - For an n8n workflow change, check that the node's logic is also in n8n/nodes/<workflow>/ and node n8n/sync-code-nodes.js reports no difference.
       - Run only the tests of the changed area; for shared code find the consumers with grep.
       - At the end, report which tests ran and why the rest was skipped.
       - Do not stage or commit; commit only when the owner explicitly asks.
