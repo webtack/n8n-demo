@@ -2,26 +2,26 @@
 
 A short presentation of the project with an example and a diagram is in the [root README](../README.md); this page is the entry point of the documentation.
 
-Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool for the clinic administrator, not a self-booking service for clients: the administrator writes to a Telegram bot ("book this client for a procedure at this time", "find a free slot"), the bot proposes options, and only after the administrator confirms with a button is the schedule updated.
+Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool for the clinic administrator, not a self-booking service for clients: the administrator writes to a Telegram bot who to book, for which procedure and when, the bot offers a doctor and a room that are available, and only after the administrator confirms with a button is the appointment written.
 
-## Current state
+## What it does
 
-The booking bot covers one path so far: **book an appointment at a given time** (see [booking.md](booking.md)). Searching for free slots, rescheduling and cancelling through the bot are not built yet. What exists today:
+1. Only people on the administrator list can use the bot.
+2. The administrator writes in free text, for example `Запиши Петренко на масаж 2026-12-07 о 15:00`. A language model only turns the message into fields.
+3. Plain code checks the doctor, the room and the time against the reference data and the appointments already booked. The language model does not decide availability.
+4. The bot shows the booking, or up to 3 options as buttons, or says why it is not possible.
+5. After **Так** it checks the slot again, then writes the appointment and a log entry to Google Sheets.
 
-- the booking bot: a Telegram bot in n8n that turns a free-text request into a checked booking, offers doctor and room options, and writes the confirmed appointment to the sheets "Записи" and "Журнал" of a test spreadsheet (fictional data; tested with pinned Telegram, OpenAI and Google Sheets nodes and run live in Telegram on the test spreadsheet, see the test results in booking.md);
-- a learning sandbox: a Telegram bot in n8n that turns a free-text message into a draft booking and confirms it with a button (fictional data, nothing is written to a schedule);
-- a connected Google service account in n8n, ready to read and write a spreadsheet;
-- the clinic's reference data (clients, doctors, rooms, procedures, their links, working hours, administrators) kept in n8n Data Tables, filled with fictional data, with a normaliser that feeds the appointment check and reports broken records;
-- decisions on how the data is stored and what is still open.
+The bot books at a time the administrator gives. It does not search for free slots, reschedule, cancel or create clients.
 
-## How it is meant to work
+Reference data (clients, doctors, rooms, procedures and the rest) lives in n8n Data Tables, which are its source of truth. Appointments and the log live in Google Sheets, which administrators can read and correct by hand. All data used so far is fictional, in a test spreadsheet.
 
-1. The administrator writes to a Telegram bot in free text (an LLM only parses the message into fields).
-2. Deterministic code checks the doctor, room and time and calculates free slots. The LLM does not decide availability.
-3. The bot shows options (doctor, room, time). The administrator picks one with a button.
-4. Before writing, the bot checks again that the slot is still free, then writes the appointment to Google Sheets.
+## Where to start
 
-Reference data (clients, doctors, rooms, procedures and the rest) lives in n8n Data Tables, which are its source of truth. Appointments and the log live in Google Sheets, which the administrators read and correct by hand. A read-only copy of the reference data in Sheets is planned for a later change. See [data storage decision](decisions/data-storage.md).
+- **Use the bot:** [booking.md](booking.md#what-the-bot-does), with examples of requests and replies.
+- **Set it up:** [booking.md](booking.md#setup): credentials, data tables, spreadsheet sheets, importing `n8n/booking.workflow.json`.
+- **Change the data** (a new client, doctor, procedure or administrator): [reference-data.md](reference-data.md#everyday-use).
+- **Run the tests** (Node 20 or newer, no n8n needed): `node --test n8n/`.
 
 ## Documents
 
@@ -32,11 +32,3 @@ Reference data (clients, doctors, rooms, procedures and the rest) lives in n8n D
 | [booking.md](booking.md) | The booking bot: what it does with each message, the replies, how it works, how to import `n8n/booking.workflow.json` and what it needs (credentials, Data Tables, the sheets "Записи" and "Журнал"), test results and what is not covered. |
 | [learning/README.md](learning/README.md) | The n8n learning sandbox: what the bot does, how to import the workflow export (`learning/telegram-draft-confirm.workflow.json`) and what it needs. |
 | [proposals/admin-booking-flows.md](proposals/admin-booking-flows.md) | Options for how the administrator talks to the bot, with questions for the administrator. Written in Ukrainian for the administrator. |
-
-## Using the sandbox
-
-Follow [learning/README.md](learning/README.md): import the workflow export into n8n, connect the credentials (Telegram, OpenAI) and create the data tables it lists, then send a message to the bot, for example `Запиши Іваненка на масаж завтра о 15:00 до Коваля`.
-
-## Not documented yet
-
-Free-slot search and the other bot features, the final (real clinic) spreadsheet layout, hosting of n8n and the list of integrations. They are added when those parts exist.
