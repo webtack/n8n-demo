@@ -246,7 +246,7 @@ Run by the owner in Telegram after adding the rule rows to `rules` and `rule_pro
 | `Запиши Гончар на масаж …`, no doctor named | Only Бондар offered (Кабінет 2) |
 | `Запиши Сидоренко до Коваля на лімфодренаж …` | Коваль offered in Кабінет 2 although busy with the massage; then **Ні** |
 
-Not verified live (booking, first run): **Ні** and a second **Так** on the same message, a refusal at the **Так** step (slot taken between the confirmation and the button), a request with a missing time, an unknown client and a custom duration in the app. The first two are covered by the pinned tests above; the last three are pinned in the unit tests of `n8n/book-appointment.js` only.
+The scenarios the first run left open were run later, see "Live run of the remaining scenarios".
 
 ### Live run of the failed edit (2026-12-03)
 
@@ -258,4 +258,20 @@ Run by the owner in Telegram after importing the workflow; the outcomes below we
 | Ordinary request and button presses (240-242, 244, 245) | The message is edited in place; `Resend as new` and `Delete progress` do not run |
 
 Not run live: an edit that fails once and succeeds on a retry, and the `message is not modified` answer; neither can be provoked from the chat. Their wiring is covered by `n8n/resend.workflow.test.js`.
+
+### Live run of the remaining scenarios (2026-12-03)
+
+Run by the owner in Telegram; the replies and appended rows below were read from the n8n executions (238, 241, 245 and 247-257). The spreadsheet itself was not compared by hand. All requests of 247-257 are for 2026-12-22.
+
+| Scenario | Result |
+|---|---|
+| Request without a time (247) | `Розібрано: …` and `Не вистачає: час` |
+| Unknown client (248) | `Клієнта «Ткаченко» не знайдено…` |
+| Custom duration, `… на 30 хвилин` (249-251) | `14:00-14:30`, `800 грн`; `Запис №11 створено`, the appended row ends at `14:30` |
+| Slot taken between the confirmation and **Так** (252-257) | Two confirmations for Коваль, `Кабінет 1`, 10:00. The first **Так** created `Запис №12`; the second replied `Не вдалося записати: місце вже недоступне.` / `Помилка: лікар зайнятий`, appended only a `Відхилено` row to `Журнал` |
+| **Ні** on a confirmation (238, 241, 245) | `Запис скасовано: …` in the same message |
+
+Only the first failed condition of an appointment is reported, so the refusal above names the busy doctor and not the room.
+
+Not run live: a second **Так** on an already handled draft. The first press removes the buttons, so it cannot normally be repeated from the chat; it is covered by the pinned test above. Two very quick presses before the buttons disappear were not tried.
 
