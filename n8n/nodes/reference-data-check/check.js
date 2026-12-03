@@ -303,7 +303,7 @@ function checkAppointment(data, appt) {
     if (r.kind === KIND_SPEC) return ![YES, NO].includes(r.value) || r.procedures.includes(ANY_PROC);
     return true;
   });
-  if (broken) return fail('rule-unknown', 'у листі «Правила процедур» невідомий вид або некоректне значення правила');
+  if (broken) return fail('rule-unknown', 'у таблиці rules невідомий вид або некоректне значення правила');
 
   const needsSpecialist = (a) => data.rules.some((r) => r.kind === KIND_SPEC && r.value === YES && applies(r, a));
   if (needsSpecialist(appt) && others.some((o) => o.doctor === appt.doctor && overlap(o, appt) && needsSpecialist(o))) {
