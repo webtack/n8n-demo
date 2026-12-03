@@ -108,7 +108,7 @@ After a successful second check the bot SHALL append one row to "Записи" w
 - **THEN** one row appears in "Записи" with status "Підтверджено" and the price from the procedure list, one row appears in "Журнал", and the bot confirms with the appointment number
 
 ### Requirement: Progress indicator
-For every text message from the administrator the bot SHALL immediately show a progress message "⏳ Опрацьовую…" before the language model is called, and SHALL replace that message, by editing it, with the final reply. For a press of a button the bot SHALL immediately replace the message that carried the pressed button with the same progress message "⏳ Опрацьовую…" (removing the old buttons) and SHALL then replace it with the final reply. The press itself SHALL be answered without a notification text. One request SHALL leave one message in the chat. A failed edit SHALL be attempted again, up to 3 attempts in total. If an attempt is refused because the message already shows that content, the bot SHALL treat the edit as done and send nothing more. If the progress message could not be shown, or all attempts of the edit fail, the bot SHALL send the final reply as a new message. After a reply was sent as a new message because the edit did not succeed, the bot SHALL delete the message it tried to edit. If that deletion is refused, the reply SHALL stay and the request SHALL NOT fail. A failure of the progress message SHALL NOT stop the request from being processed.
+For every text message from the administrator, except the help commands of "Help reply", the bot SHALL immediately show a progress message "⏳ Опрацьовую…" before the language model is called, and SHALL replace that message, by editing it, with the final reply. For a press of a button the bot SHALL immediately replace the message that carried the pressed button with the same progress message "⏳ Опрацьовую…" (removing the old buttons) and SHALL then replace it with the final reply. The press itself SHALL be answered without a notification text. One request SHALL leave one message in the chat. A failed edit SHALL be attempted again, up to 3 attempts in total. If an attempt is refused because the message already shows that content, the bot SHALL treat the edit as done and send nothing more. If the progress message could not be shown, or all attempts of the edit fail, the bot SHALL send the final reply as a new message. After a reply was sent as a new message because the edit did not succeed, the bot SHALL delete the message it tried to edit. If that deletion is refused, the reply SHALL stay and the request SHALL NOT fail. A failure of the progress message SHALL NOT stop the request from being processed.
 
 #### Scenario: Text request
 - **WHEN** the administrator sends a booking request
@@ -160,3 +160,26 @@ When a request fails after the progress message was shown, the bot SHALL replace
 #### Scenario: Nothing to replace
 - **WHEN** the request fails before any progress message was shown
 - **THEN** no message is edited or sent and the failure is only in the n8n execution list, marked as failed
+
+### Requirement: Help reply
+When an active administrator sends the command "/start" or "/help", the bot SHALL reply with one help message in Ukrainian that states what the bot does, which details a request needs (client, procedure, date, time), which are optional (doctor, duration), that nothing is written before "Так" is pressed, and at least one example request. The examples SHALL NOT contain a fixed calendar date. The bot SHALL NOT call the language model, create a draft or read or write appointment data for these commands. Any other text SHALL be treated as a booking request. The bot's command menu in Telegram SHALL list "/start" and "/help", each with a short Ukrainian description.
+
+#### Scenario: Start command
+- **WHEN** an active administrator sends "/start"
+- **THEN** the bot sends the help message and nothing else
+
+#### Scenario: Help command
+- **WHEN** an active administrator sends "/help"
+- **THEN** the bot sends the same help message
+
+#### Scenario: Command menu
+- **WHEN** the administrator opens the command menu in the chat with the bot
+- **THEN** "/start" and "/help" are listed, and choosing one sends it and gets the help message
+
+#### Scenario: Not an administrator
+- **WHEN** a person without an active record sends "/start"
+- **THEN** the bot sends only the access refusal
+
+#### Scenario: Text that only mentions a command
+- **WHEN** the administrator sends a booking request that contains "/help" after other words
+- **THEN** it is processed as a booking request
