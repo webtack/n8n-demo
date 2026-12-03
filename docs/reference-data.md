@@ -17,15 +17,15 @@ Table and column names are English; stored values are Ukrainian. In every table 
 | `procedure_rooms` | Rooms where a procedure may be performed, one row per pair | `procedure`, `room` | `Масаж`, `Кабінет 1` |
 | `doctor_procedures` | Which doctor performs which procedure, one row per pair | `doctor`, `procedure` | `Коваль`, `Масаж` |
 | `work_schedule` | Working hours, one row per doctor and weekday | `doctor`, `day` (`Пн`…`Нд`), `start`, `end` (text `HH:MM`) | `Коваль`, `Пн`, `09:00`, `18:00` |
-| `rules` | Procedure rules (empty for now) | `rule_id`, `room`, `kind`, `value` | `1`, `Кабінет Фізіо`, `Макс. одночасно`, `3` |
-| `rule_procedures` | Procedures each rule is linked to (empty for now) | `rule_id`, `procedure` | `1`, `Будь-яка` |
+| `rules` | Procedure rules | `rule_id`, `room`, `kind`, `value` | `1`, `Будь-який`, `Потрібен фахівець весь час`, `так` |
+| `rule_procedures` | Procedures each rule is linked to | `rule_id`, `procedure` | `1`, `Масаж` |
 | `admins` | Administrators allowed to use the bot | `name`, `telegram_id`, `active` | `Тест Адмін А`, `1000001`, `true` |
 
 Things to know:
 
 - **Names are the keys.** Doctors, rooms and procedures are linked by their name, and a client is identified by the label `Прізвище Ім'я · Телефон` (for example `Іваненко Іван · +380 50 000 00 01`), so namesakes are told apart by phone.
 - **An empty room in `procedure_rooms` means "any room".** `Консультація` with an empty room can be performed in every room. An empty room prevails over concrete rooms of the same procedure. A procedure with no row cannot be booked at all.
-- **`rules` and `rule_procedures`** hold the capacity and specialist rules described in [decisions/data-storage.md](decisions/data-storage.md#procedure-rules). They are empty, so a room hosts one appointment at a time. A rule's room may be `Будь-який`, and its procedure `Будь-яка`.
+- **`rules` and `rule_procedures`** hold the capacity and specialist rules described in [decisions/data-storage.md](decisions/data-storage.md#procedure-rules). The fictional data holds one rule, `Потрібен фахівець весь час` for every room, linked to every procedure except `Лімфодренаж`: a doctor cannot have two such procedures at the same moment, while `Лімфодренаж` can run in parallel with another appointment of the same doctor. There is no capacity rule, so a room hosts one appointment at a time. A rule's room may be `Будь-який`; a capacity rule may name the procedure `Будь-яка`, the specialist rule must list concrete procedures.
 - **The rest of the code reads the tables through** `n8n/reference-data.js` (`buildReferenceData(tables)`), which builds the data for `n8n/check-appointment.js` and lists the integrity problems below.
 
 ## Everyday use
@@ -48,7 +48,7 @@ To take access away, set `active` to `false`.
 
 **Add a doctor:** add a row to `doctors` (`active` = `true`), then rows in `doctor_procedures` (what they perform) and `work_schedule` (one row per weekday). A doctor without procedures or hours cannot be booked.
 
-**Add a procedure:** add a row to `procedures`, at least one row to `procedure_rooms` (empty room for any room) and one row to `doctor_procedures`. Otherwise the check reports it as a procedure that cannot be booked.
+**Add a procedure:** add a row to `procedures`, at least one row to `procedure_rooms` (empty room for any room) and one row to `doctor_procedures`. Otherwise the check reports it as a procedure that cannot be booked. If the doctor must stay with the client for the whole procedure, also add a row to `rule_procedures` (`rule_id` = `1`, `procedure` = its name): without that row the same doctor can be booked for another appointment at the same time, and nothing reports the omission.
 
 **Change a record:** edit the cell. Do not edit a name that other tables or old appointments refer to, see the next point.
 
@@ -83,18 +83,20 @@ How to use it:
 
 To check another appointment, pin data on the `Start` node as `{"appointment": {"date": "2026-12-07", "start": "10:00", "end": "11:00", "doctor": "Коваль", "room": "Кабінет 3", "client": "Іваненко Іван · +380 50 000 00 01", "procedure": "Масаж", "status": "Підтверджено"}}`. With room `Кабінет 3` the result is `room-not-allowed`, because Масаж is performed only in Кабінет 1 and Кабінет 2.
 
-Each `Get <table>` node returns all rows and has "Always Output Data" on, so an empty table (`rules`, `rule_procedures`) does not stop the chain. The `Check` node holds the code of `n8n/reference-data.js` and `n8n/check-appointment.js` with comments removed, each wrapped so the two files can sit in one node; when either file changes, paste it again. The pasted code is kept as its own file, `n8n/nodes/reference-data-check/check.js`, and `node n8n/sync-code-nodes.js` checks that it matches the workflow export (see [booking.md](booking.md)).
+Each `Get <table>` node returns all rows and has "Always Output Data" on, so a table without rows does not stop the chain. The `Check` node holds the code of `n8n/reference-data.js` and `n8n/check-appointment.js` with comments removed, each wrapped so the two files can sit in one node; when either file changes, paste it again. The pasted code is kept as its own file, `n8n/nodes/reference-data-check/check.js`, and `node n8n/sync-code-nodes.js` checks that it matches the workflow export (see [booking.md](booking.md)).
 
 ## Fictional starting data and the seed
 
-The tables were filled from `n8n/seed/reference-data.seed.json`: 4 doctors, 3 rooms, 10 procedures, their links, working hours (one doctor is part-time), 2 administrators and 6 clients (two namesakes with different phones). The same file is generated from the same constants as the test workbook, so the two cannot drift. Regenerate it with:
+The tables were filled from `n8n/seed/reference-data.seed.json`: 4 doctors, 3 rooms, 10 procedures, their links, working hours (one doctor is part-time), one specialist rule linked to 9 procedures (all but `Лімфодренаж`), 2 administrators and 6 clients (two namesakes with different phones). The same file is generated from the same constants as the test workbook, so the two cannot drift; the rule is the one exception, as the workbook has no rule sheets. Regenerate it with:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install openpyxl
 .venv/bin/python scripts/make_test_spreadsheet.py /tmp/test.xlsx --seed-json n8n/seed/reference-data.seed.json
 ```
 
-The seed is a one-time load into new tables; it does not update tables that already hold data. The doctors `Коваль`, `Шевчук` and `Бондар` also belong to the learning bot, which reads `name` and `aliases` of `doctors`.
+The seed is a one-time load into new tables; it does not update tables that already hold data. To add the specialist rule to existing tables, enter the rows of `rules` and `rule_procedures` from the seed by hand in the n8n editor, then run "Reference data check".
+
+**Restoring the rule tables.** `n8n/seed/rules.csv` and `n8n/seed/rule_procedures.csv` hold the same rows as `rules` and `rule_procedures` of the seed. To restore a table that lost its rows, open the **existing** table of that name under **Data tables** and import the CSV into it (a new table would get a new id that the workflows do not use). Import into an empty table only, or the rows are doubled. The generator does not write these CSV files: after changing the rules in the generator, edit them to match the seed. The doctors `Коваль`, `Шевчук` and `Бондар` also belong to the learning bot, which reads `name` and `aliases` of `doctors`.
 
 ## Open points
 

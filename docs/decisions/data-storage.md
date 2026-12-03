@@ -33,7 +33,7 @@ Names of tables and columns are technical and in English; stored values that the
 | `procedure_rooms` | Allowed rooms per procedure, one row per pair. An **empty room** lets the procedure be performed in every room; an empty room prevails over concrete rooms of the same procedure, and a procedure with no row is an error (not performed in any room). |
 | `doctor_procedures` | Which doctor performs which procedure, one row per pair. |
 | `work_schedule` | Working hours per doctor and weekday, one row per doctor and day. |
-| `rules`, `rule_procedures` | Procedure rules and the procedures each rule is linked to (see "Procedure rules"). Empty for now. |
+| `rules`, `rule_procedures` | Procedure rules and the procedures each rule is linked to (see "Procedure rules"). |
 | `admins` | Allow-list of administrators (name, Telegram id, active flag). |
 | `drafts` | Technical: drafts waiting for confirmation (learning sandbox). |
 
@@ -61,7 +61,7 @@ A visual time grid is convenient for people but poor for a machine, so the machi
 
 ## Procedure rules
 
-This section is the input contract of the check. There are no rule records yet (tables `rules` and `rule_procedures` are empty). Without rules (an empty `rules` list) the check treats a room as hosting one appointment at a time and does **not** detect a doctor in two rooms at once (nothing ties the doctor up). This gap is accepted for the simplest flow and pinned by a test.
+This section is the input contract of the check. The fictional data holds one rule, "Потрібен фахівець весь час" for the room "Будь-який", linked to every procedure except "Лімфодренаж" (an assumption about fictional data, not the clinic's rules), so a doctor cannot have two such procedures at once. There are no capacity rules. Without any rule (an empty `rules` list, as with the test workbook) the check treats a room as hosting one appointment at a time and does **not** detect a doctor in two rooms at once (nothing ties the doctor up); a test pins this behaviour of the check.
 
 The example rows below show the contract with a fictional physiotherapy room; its assumptions are not confirmed by the clinic and it is not part of the fictional data.
 

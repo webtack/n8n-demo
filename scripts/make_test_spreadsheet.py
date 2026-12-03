@@ -20,7 +20,8 @@ Option --seed-json <path> additionally writes the same fictional dataset as JSON
 table shapes of the n8n Data Tables that hold the reference data (clients, doctors, rooms,
 procedures, procedure_rooms, doctor_procedures, work_schedule, rules, rule_procedures, admins;
 see docs/reference-data.md). The workbook is built exactly as without the option, so the
-workbook and the tables are filled from the same constants. An empty room in procedure_rooms
+workbook and the tables are filled from the same constants; only the rule tables of the seed
+have no counterpart in the workbook. An empty room in procedure_rooms
 is the empty string and means "any room". Example:
     python3 scripts/make_test_spreadsheet.py /tmp/test.xlsx --seed-json n8n/seed/reference-data.seed.json
 """
@@ -45,6 +46,11 @@ REF_LAST = 200      # reference sheets: drop-downs read rows 2..REF_LAST
 CLIENTS_LAST = 1000
 
 YES, NO = "так", "ні"
+# Rule kind and "every room" marker, matched verbatim by n8n/check-appointment.js.
+KIND_SPECIALIST, ANY_ROOM = "Потрібен фахівець весь час", "Будь-який"
+# Procedures that do NOT keep the doctor busy for the whole appointment (an assumption about the
+# fictional data). Every other procedure is linked to the specialist rule of the seed.
+PROCEDURES_WITHOUT_SPECIALIST = ("Лімфодренаж",)
 CONFIRMED, CANCELLED = "Підтверджено", "Скасовано"
 DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 
@@ -289,8 +295,10 @@ def hhmm(value):
 def seed_tables():
     """The fictional dataset in the shapes of the reference-data Data Tables (see docs/reference-data.md).
 
-    Built from the same constants as the workbook above. The rule tables are empty because the
-    workbook has no rule sheets. An empty room in procedure_rooms is "" (any room).
+    Built from the same constants as the workbook above, except the rule tables: the workbook has no
+    rule sheets, while the seed holds one specialist rule for every room, linked to every procedure
+    not listed in PROCEDURES_WITHOUT_SPECIALIST, so a doctor cannot have two such appointments at
+    once. There are no capacity rules. An empty room in procedure_rooms is "" (any room).
     """
     return {
         "clients": [{"last_name": v[0], "first_name": v[1], "phone": v[2], "note": v[3], "active": True}
@@ -302,8 +310,9 @@ def seed_tables():
         "doctor_procedures": [{"doctor": d, "procedure": n} for d, names in SKILLS.items() for n in names],
         "work_schedule": [{"doctor": d, "day": day, "start": hhmm(start), "end": hhmm(end)}
                           for d, days, start, end in HOURS for day in days],
-        "rules": [],
-        "rule_procedures": [],
+        "rules": [{"rule_id": 1, "room": ANY_ROOM, "kind": KIND_SPECIALIST, "value": YES}],
+        "rule_procedures": [{"rule_id": 1, "procedure": n} for n, _, _ in PROCEDURES
+                            if n not in PROCEDURES_WITHOUT_SPECIALIST],
         "admins": [{"name": A_, "telegram_id": 1000001, "active": True},
                    {"name": B_, "telegram_id": 1000002, "active": True}],
     }

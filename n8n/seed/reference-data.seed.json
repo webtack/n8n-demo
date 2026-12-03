@@ -383,8 +383,52 @@
       "end": "16:00"
     }
   ],
-  "rules": [],
-  "rule_procedures": [],
+  "rules": [
+    {
+      "rule_id": 1,
+      "room": "Будь-який",
+      "kind": "Потрібен фахівець весь час",
+      "value": "так"
+    }
+  ],
+  "rule_procedures": [
+    {
+      "rule_id": 1,
+      "procedure": "Консультація"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Первинний огляд"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Масаж"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Масаж спини"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Лазерна епіляція"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Мезотерапія"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Біоревіталізація"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Чистка обличчя"
+    },
+    {
+      "rule_id": 1,
+      "procedure": "Пілінг"
+    }
+  ],
   "admins": [
     {
       "name": "Тест Адмін А",

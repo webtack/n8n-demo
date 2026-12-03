@@ -85,6 +85,21 @@ Named doctor refused (Sunday, outside the doctor's working hours):
 Помилка: поза графіком роботи лікаря
 ```
 
+Named doctor busy: `Коваль` already has a `Масаж` on 2026-12-07 15:00-16:00, so a second one is refused even though another room is free:
+
+```
+Запиши Петренко до Коваля на масаж 2026-12-07 о 15:00
+
+Не вдалося знайти варіант запису.
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-07, 15:00-16:00
+Ціна: 800 грн
+Помилка: лікар зайнятий
+```
+
+Without a doctor named, only free doctors are offered. Which procedures keep the doctor busy is set by the rules in [reference-data.md](reference-data.md#the-tables).
+
 Progress and failure (one message, edited in place):
 
 ```
@@ -107,7 +122,7 @@ Confirmed and written:
 Ціна: 800 грн
 ```
 
-The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`); the replies shown are the texts the workflow produced in the tests below.
+The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`); the replies shown are the texts the workflow produced in the tests below, except the busy-doctor reply, which was produced by running `n8n/book-appointment.js` locally.
 
 ## How it works
 
@@ -210,5 +225,16 @@ Run by the owner in Telegram after importing the workflow; the outcomes below we
 | Record activated again, the same buttons are pressed | The option opens the confirmation and **Так** creates the appointment |
 
 Not run live: a button press by a second person in a shared chat (the sender rule is covered by the unit tests) and a failed read of `admins`.
+
+### Live run of the specialist rule (2026-12-03)
+
+Run by the owner in Telegram after adding the rule rows to `rules` and `rule_procedures`; the replies below were read from the n8n executions (222-232). All requests are for 2026-12-14 15:00.
+
+| Scenario | Result |
+|---|---|
+| `Запиши Петренко до Коваля на масаж …`, option, **Так** | Both rooms offered for Коваль; `Запис №10 створено` (Коваль, Кабінет 1) |
+| `Запиши Гончар до Коваля на масаж …` (Кабінет 2 is free) | `Помилка: лікар зайнятий`, no buttons |
+| `Запиши Гончар на масаж …`, no doctor named | Only Бондар offered (Кабінет 2) |
+| `Запиши Сидоренко до Коваля на лімфодренаж …` | Коваль offered in Кабінет 2 although busy with the massage; then **Ні** |
 
 Not verified live (booking, first run): **Ні** and a second **Так** on the same message, a refusal at the **Так** step (slot taken between the confirmation and the button), a request with a missing time, an unknown client and a custom duration in the app. The first two are covered by the pinned tests above; the last three are pinned in the unit tests of `n8n/book-appointment.js` only.
