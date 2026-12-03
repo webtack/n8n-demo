@@ -1,13 +1,13 @@
 # Decision: where booking data lives
 
-Status: decided on 2026-12-01 by the owner; it replaces the decision of 2026-11-30 ("Google Sheets is the single source of truth"). Only the Google service account connection exists in n8n so far. The reference-data tables described below are built and filled with fictional data (see [reference-data.md](../reference-data.md)); the appointment sheet is a proposal to be tried on a test spreadsheet. The real clinic tables have not been opened and are not part of this decision.
+Status: decided on 2026-12-01 by the owner; it replaces the decision of 2026-11-30 ("Google Sheets is the single source of truth"). The reference-data tables described below are built and filled with fictional data (see [reference-data.md](../reference-data.md)), and the booking bot (see [booking.md](../booking.md)) reads and writes the sheets "Записи" and "Журнал" of a test spreadsheet. The real clinic tables have not been opened and are not part of this decision.
 
 ## Decision
 
 1. **Reference data lives in n8n Data Tables, and they are the source of truth for it.** Reference data is: clients, doctors, rooms, procedures, the procedure-room links, the doctor-procedure links, working hours, procedure rules with their procedure links, and the administrator allow-list. One table per list. The appointment check reads this data from the tables, never from a spreadsheet.
 2. **Google Sheets holds the appointments and the log**: the sheets "Записи" and "Журнал" (and the read-only day view "Розклад дня"), in one spreadsheet. The administrators view and correct appointments directly in the sheet.
 3. **A read-only copy of the reference data in Google Sheets is planned for a later change.** The bot would push it after each change of the reference data, and an administrator could trigger a manual sync. It exists only so people can read the lists and so the drop-downs of "Записи" have a source; nobody edits it. It is not built yet.
-4. **Technical, short-lived data stays in n8n Data Tables** as well: drafts (`drafts`), idempotency markers. Administrators do not need to see it.
+4. **Technical, short-lived data stays in n8n Data Tables** as well: drafts (`drafts`). Administrators do not need to see it.
 5. **Validation lives in n8n code, not in the sheet.** The check (`n8n/check-appointment.js`) validates every appointment against the reference data. Drop-down lists exist only on the appointment sheet "Записи", as a convenience for hand edits. No validation logic lives in cell formulas, because the behaviour of such formulas in Google Sheets was not verified and logic in cells is hard to test.
 6. **Records are retired, not deleted, and names are the keys.** A record is switched off with its `active` flag, so old appointments keep naming a record that still exists. Renaming a record is not supported yet.
 7. **Access to Google Sheets:** n8n connects with a Google **service account**; the spreadsheet is shared with the service account's email as an editor.
@@ -35,11 +35,13 @@ Names of tables and columns are technical and in English; stored values that the
 | `work_schedule` | Working hours per doctor and weekday, one row per doctor and day. |
 | `rules`, `rule_procedures` | Procedure rules and the procedures each rule is linked to (see "Procedure rules"). |
 | `admins` | Allow-list of administrators (name, Telegram id, active flag). |
-| `drafts` | Technical: drafts waiting for confirmation (learning sandbox). |
+| `drafts` | Technical: drafts of the booking bot and of the learning sandbox, with their status. |
 
 A normaliser, `n8n/reference-data.js` (`buildReferenceData(tables)`), turns the rows of these tables into the `data` object the check expects and returns a list of integrity problems (an unknown doctor in a link, a duplicate client, a procedure that cannot be booked…). It never repairs or drops a record silently. An empty room cell is read as the marker `Будь-який`, which `checkAppointment` reads as "any room"; the same mapping is pinned by `n8n/check-appointment.no-rules.test.js`.
 
-## Spreadsheet layout (proposal)
+## Spreadsheet layout
+
+The bot uses only the sheets "Записи" and "Журнал". The other sheets, the drop-downs and the protected headers described here are the intended layout; the setup in [booking.md](../booking.md#setup) does not create them.
 
 Everything an administrator sees is in Ukrainian and readable: sheet names, headers, "так"/"ні" instead of TRUE/FALSE, statuses as words ("Підтверджено", "Скасовано"), weekdays as "Пн"…"Нд".
 
@@ -53,11 +55,11 @@ Everything an administrator sees is in Ukrainian and readable: sheet names, head
 
 **Exact columns of "Записи"** (the bot reads and writes rows by these headers, so do not rename them): `Номер`, `Дата`, `Початок`, `Кінець`, `Лікар`, `Кабінет`, `Клієнт`, `Процедура`, `Ціна`, `Статус`, `Створив`, `Створено`. The date is written as text `YYYY-MM-DD` and times as text `HH:MM` (the bot appends with the raw cell format, so the spreadsheet cannot convert them). The client is the label `Прізвище Ім'я · телефон`. A row with status "Скасовано" is not counted; a row the bot cannot read is reported by its row number and blocks booking on that date.
 
-**Status of the test spreadsheet (2026-12-01):** the sheets "Записи" and "Журнал" exist in it with the header rows above and no data. Columns are not yet set to "Plain text" format; a date or time typed by hand may be converted by Sheets to the locale format and then the bot reports that row as unreadable. Setting Format > Number > Plain text on the date, start, end and created columns is a manual step that is not done yet.
+The date, start, end and created columns of "Записи" should be formatted as "Plain text" (see [booking.md](../booking.md#setup)); otherwise Sheets may convert a hand-typed value to the locale format and the bot reports that row as unreadable.
 
 A visual time grid is convenient for people but poor for a machine, so the machine-readable list (Записи) and the human view (Розклад дня) are separate sheets.
 
-**The test workbook** is generated by `scripts/make_test_spreadsheet.py` with a small fictional set: 4 doctors, 3 rooms, 10 procedures, the links between them, working hours (one doctor is part-time), 2 admins and 6 clients (two namesakes with different phones). It still has one sheet per reference list; reworking it to the sheet set above is a later change. The same fictional data is written as a seed for the Data Tables (`n8n/seed/reference-data.seed.json`, see [reference-data.md](../reference-data.md)), so the workbook and the tables cannot drift.
+**The test workbook** is generated by `scripts/make_test_spreadsheet.py` with a small fictional set: 4 doctors, 3 rooms, 10 procedures, the links between them, working hours (one doctor is part-time), 2 admins and 6 clients (two namesakes with different phones). It still has one sheet per reference list; reworking it to the sheet set above is a later change. The same fictional data is written as a seed for the Data Tables (`n8n/seed/reference-data.seed.json`, see [reference-data.md](../reference-data.md)), so the workbook and the tables cannot drift, except for the rule tables, which the workbook does not have.
 
 ## Procedure rules
 
@@ -97,14 +99,14 @@ How many appointments may run at the same time, and which procedures tie a speci
 
 ## Validation of data entered by hand
 
-Validation is partial: it prevents most mistakes and detects the rest, it cannot guarantee clean data.
+Validation is partial: it it detects some mistakes made by hand and cannot guarantee clean data. Level 1 is not set up in the test spreadsheet.
 
 | Level | How | Catches | Limit |
 |---|---|---|---|
 | 1. In the appointment sheet | Data validation on "Записи": drop-down lists for doctor, room, client, procedure, status; date and time checks with "reject input"; protected header rows. The lists are fed from the read-only copy of the reference data (later). | Typos in names, text instead of a date, unknown doctor | Pasting values can bypass validation (general knowledge, not checked in the docs) |
-| 2. In n8n | The bot reads the reference data and the appointments, normalises them and validates with `n8n/check-appointment.js` in a Code node; a broken record or row is reported to the administrator in Telegram instead of being ignored silently | Everything level 1 missed: overlapping time, doctor without the skill, room not allowed, rule maximums, broken links between reference records | Runs only when the bot runs |
+| 2. In n8n | The bot reads the reference data and the appointments, normalises them and validates the appointment being booked with `n8n/check-appointment.js` in a Code node; an unreadable row of "Записи" for the requested day (or with an unreadable date) is reported to the administrator in Telegram and blocks the booking | A new booking that breaks a rule: busy doctor or room, doctor without the skill, room not allowed, rule maximums | Runs only when the bot runs. It does not check existing rows against each other, and the booking bot does not show the normaliser's list of broken reference records |
 
-The reference data has no drop-downs: it is edited in the n8n Data Table editor, so level 2 (the normaliser's integrity report plus the check) is the only guard there. An Apps Script `onEdit` rule that reverts a wrong edit in the sheet is possible but not planned: it adds another technology, and its behaviour on multi-cell pastes was not verified.
+The reference data has no drop-downs: it is edited in the n8n Data Table editor, so the only guards there are the normaliser's integrity report (returned by the "Reference data check" workflow) and the check at booking time. An Apps Script `onEdit` rule that reverts a wrong edit in the sheet is possible but not planned: it adds another technology, and its behaviour on multi-cell pastes was not verified.
 
 ## Appointment check
 
@@ -123,11 +125,11 @@ Run the tests, one per scenario of the specs, with `node --test n8n/` (Node 20 o
 
 ## Several administrators
 
-- **Same slot taken twice.** The bot re-reads the slot right before writing. After the write it reads the slot again; if another appointment overlaps, the one created later is removed and the administrator gets "slot just taken" with other options. No locks are used. (Appending a row does not overwrite other rows; this is from knowledge of the Google API, not checked here.)
-- **Drafts do not reserve a slot.** Options shown to an administrator belong to nobody until **Yes** is pressed. A short "soft hold" is possible later.
-- **Who did it.** Appointments store who created the row and when.
-- **Who may use the bot.** An allow-list of Telegram ids (table `admins`) is checked at the start of the workflow. A draft is bound to the chat, so one administrator cannot confirm another's draft (to be verified in the sandbox).
-- **Concurrent runs in n8n** are not assumed to be serialised; the post-write check above covers it.
+- **Same slot taken twice.** The bot re-reads the appointments right before writing and refuses if the slot is taken. It does not check again after the write and uses no locks, so two confirmations that run at the same moment can both be written. (Appending a row does not overwrite other rows; this is from knowledge of the Google API, not checked here.)
+- **Drafts do not reserve a slot.** Options shown to an administrator belong to nobody until **Так** is pressed.
+- **Who did it.** Appointments store who created the row (the administrator who pressed **Так**) and when.
+- **Who may use the bot.** An allow-list of Telegram ids (table `admins`) is checked at the start of the workflow. A draft stores its chat id, but a button press is not compared with it: in a shared chat any administrator can press the buttons of another one's request.
+- **Concurrent runs in n8n** are not assumed to be serialised; nothing covers the gap between the second read and the write.
 
 ## Google Sheets API limits
 
@@ -143,7 +145,7 @@ These limits now apply to reads and writes of "Записи" only; the reference
 
 Exceeding a limit returns HTTP 429. The "user" here is the service account, so the practical limit is 60 reads and 60 writes per minute. Another Google page lists 300 per user for Docs, so the 60 for Sheets should be confirmed on the Quotas page of the Google Cloud project.
 
-Consequences: read the appointment sheet in one call and compute slots in code (never one request per slot); turn on "Retry On Fail" for the Google Sheets nodes.
+Consequences: read the appointment sheet in one call and compute slots in code (never one request per slot); "Retry On Fail" is not turned on for the Google Sheets nodes, so a request that hits a limit fails and the administrator repeats it.
 
 ## When to revisit
 
