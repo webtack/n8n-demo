@@ -1,5 +1,7 @@
 # clinic-n8n
 
+A short presentation of the project with an example and a diagram is in the [root README](../README.md); this page is the entry point of the documentation.
+
 Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool for the clinic administrator, not a self-booking service for clients: the administrator writes to a Telegram bot ("book this client for a procedure at this time", "find a free slot"), the bot proposes options, and only after the administrator confirms with a button is the schedule updated.
 
 ## Current state
