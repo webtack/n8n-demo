@@ -40,7 +40,7 @@ A button pressed by such a person changes neither the draft nor the message with
 | A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written |
 | Send any text message | At once shows `⏳ Опрацьовую…`. The final reply (options, confirmation, refusal) replaces that message by editing it, so one request leaves one message in the chat |
 | Press any button | At once edits the message that carried the button into `⏳ Опрацьовую…` (the old buttons disappear, so the same button cannot be pressed twice), then edits it into the result |
-| Telegram refuses the edit, or `⏳ Опрацьовую…` could not be sent | The reply is sent as a new message, so it is never lost |
+| Telegram refuses the edit, or `⏳ Опрацьовую…` could not be sent | A failed edit is first tried again (3 attempts, 1 s apart), so a passing connection error still updates the same message. If every attempt fails, or there was no progress message, the reply is sent as a new message, so it is never lost. If it was the edit that failed, the bot then deletes the message it could not edit, so one message is left. The old message stays if Telegram refuses the deletion (for example it is older than 48 hours) |
 | A step fails after `⏳ Опрацьовую…` was shown (for example a table cannot be read) | Replaces that message (or the message with the pressed button, without its buttons) with `⚠️ Не вдалося опрацювати запит. Спробуйте ще раз. (помилка №<number>)`. The number is the id of the failed execution in n8n's Executions list, where it stays marked as failed |
 
 The duration is the procedure's default (`procedures.duration_min`) unless the message states one (for example `на 30 хвилин`). The price written to the sheet is the procedure's price at the moment of booking.
@@ -143,9 +143,18 @@ Telegram Trigger (message + callback_query)
   Draft change? -- yes -> New draft? -- yes -> Insert draft -> Build message
                                       \- no  -> Update draft -> Build message
                 \- no  -> Build message
-  Build message -> Keyboard layout -> one of the Send nodes (plain, confirm, or 2..8 option buttons)
+  Build message -> Edit?
+       yes -> Edit layout -> one of the Edit nodes (changes the existing message)
+                               3 attempts failed -> Already edited?
+                                 yes -> end (an earlier attempt took effect)
+                                 no  -> Resend as new -> Keyboard layout
+       no  -> Keyboard layout
+  Keyboard layout -> one of the Send nodes (plain, confirm, or 2..8 option buttons)
+                  -> Resent? -- yes -> Delete progress
 ```
 
+- The nine `Edit *` reply nodes have **Retry On Fail** (3 tries, 1000 ms). `Already edited?` is true when Telegram answers `message is not modified`, which means an earlier try changed the message although its answer was lost.
+- `Resent?` is true only when `Resend as new` ran, and `Delete progress` runs after the new message was sent: if sending fails, nothing is deleted. A refused deletion is ignored and the execution still succeeds.
 - `Check access` is a Code node built from `check-access.src.js` and the module `n8n/access.js`. `Get access list` and `Check access` stop the execution on an error, so a failed read lets nobody in. The refusal text is in `send-refusal.text.txt`.
 - `Decide` is a Code node that holds `buildReferenceData`, `checkAppointment` and `handleEvent` (the files `n8n/reference-data.js`, `n8n/check-appointment.js` and `n8n/book-appointment.js` with comments removed). It writes nothing; it returns the reply, the draft change and the rows to append.
 - All logic of the workflow is also kept in files under `n8n/nodes/booking/`, so it can be read and debugged outside n8n (a line number in an n8n error is the line in the file):
@@ -238,3 +247,15 @@ Run by the owner in Telegram after adding the rule rows to `rules` and `rule_pro
 | `Запиши Сидоренко до Коваля на лімфодренаж …` | Коваль offered in Кабінет 2 although busy with the massage; then **Ні** |
 
 Not verified live (booking, first run): **Ні** and a second **Так** on the same message, a refusal at the **Так** step (slot taken between the confirmation and the button), a request with a missing time, an unknown client and a custom duration in the app. The first two are covered by the pinned tests above; the last three are pinned in the unit tests of `n8n/book-appointment.js` only.
+
+### Live run of the failed edit (2026-12-03)
+
+Run by the owner in Telegram after importing the workflow; the outcomes below were read from the n8n executions (240-245). For execution 243 "Message ID" of `Edit list 3` was set to `0` to make the edit fail.
+
+| Scenario | Result |
+|---|---|
+| Edit fails on every try (243) | `Edit list 3` took 2.3 s (the three tries) and ended with `message to edit not found`; `Already edited?` passed it to `Resend as new`; `Send list 3` sent the options and `Delete progress` succeeded |
+| Ordinary request and button presses (240-242, 244, 245) | The message is edited in place; `Resend as new` and `Delete progress` do not run |
+
+Not run live: an edit that fails once and succeeds on a retry, and the `message is not modified` answer; neither can be provoked from the chat. Their wiring is covered by `n8n/resend.workflow.test.js`.
+

@@ -2289,8 +2289,8 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5800,
-        1200
+        6020,
+        1650
       ],
       "parameters": {
         "jsCode": "// The edit of the progress/button message was refused: rebuild the reply item (an error item has no reply fields) and send it as a new message.\nconst reply = $('Build message').first().json;\nreturn [{ json: { ...reply, mode: 'send' } }];\n"
@@ -2320,7 +2320,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "91862e10-54bb-4f51-a251-3af9a3710227",
@@ -2369,7 +2372,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "bf863914-c4c9-4ac3-99c6-1555d5a91a2b",
@@ -2424,7 +2430,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "727744ba-07bb-4842-839b-a30a51868ffe",
@@ -2491,7 +2500,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "aa9090e0-2e24-470d-942a-e5d7e7cb09a3",
@@ -2570,7 +2582,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "f85df8a4-9a6e-4934-8e45-46bfefde522d",
@@ -2661,7 +2676,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "4ae89627-fe26-4914-b101-eb669a6bde8a",
@@ -2764,7 +2782,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "c1291540-fa84-4b28-9ea3-bb5b3c9c1b8e",
@@ -2879,7 +2900,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "7382c2e1-2bcd-45ee-8389-74e58fb55fd9",
@@ -3006,7 +3030,10 @@
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
         }
-      }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
     },
     {
       "id": "759831dd-3d58-4679-9151-04ad32dd5740",
@@ -3254,6 +3281,95 @@
         "telegramApi": {
           "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
           "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "id": "236a10ae-6b02-4b33-87da-f7fc05ec0c91",
+      "name": "Resent?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5580,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "resent",
+              "leftValue": "={{ $('Resend as new').isExecuted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "c62f7e14-acb0-45f2-92cf-869ec5aafc50",
+      "name": "Delete progress",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        5840,
+        300
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "deleteMessage",
+        "chatId": "={{ $('Build message').first().json.chatId }}",
+        "messageId": "={{ $('Build message').first().json.messageId }}"
+      },
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "id": "ed67fc83-c513-4903-86d7-59e66d0cc8cf",
+      "name": "Already edited?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5780,
+        1650
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "not-modified",
+              "leftValue": "={{ String($json.error).includes('message is not modified') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
         }
       }
     }
@@ -3914,7 +4030,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3926,7 +4042,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3938,7 +4054,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3950,7 +4066,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3962,7 +4078,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3974,7 +4090,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3986,7 +4102,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -3998,7 +4114,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -4010,7 +4126,7 @@
         [],
         [
           {
-            "node": "Resend as new",
+            "node": "Already edited?",
             "type": "main",
             "index": 0
           }
@@ -4120,6 +4236,129 @@
         [
           {
             "node": "Send refusal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send plain": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send confirm": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 2": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 3": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 4": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 5": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 6": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 7": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send list 8": {
+      "main": [
+        [
+          {
+            "node": "Resent?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resent?": {
+      "main": [
+        [
+          {
+            "node": "Delete progress",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Already edited?": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Resend as new",
             "type": "main",
             "index": 0
           }
