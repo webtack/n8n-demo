@@ -1,8 +1,8 @@
 /**
  * Keeps the logic of the n8n workflows in files under `n8n/nodes/<workflow>/`, identical to what the
  * workflow export `n8n/<workflow>.workflow.json` holds: one file per Code node (`<node>.js`), the
- * language-model prompt and fields (`extract-booking.prompt.txt`, `.attributes.json`) and a generated
- * list of all other expressions (`expressions.md`).
+ * language-model prompt and fields (`extract-booking.prompt.txt`, `.attributes.json`), the message
+ * texts (`*.text.txt`) and a generated list of all other expressions (`expressions.md`).
  *
  * Each file is exactly what is pasted into the node, so a line number in an n8n error is the line
  * in the file. `Check access`, `Decide`, `Build message` and `Check` are built from a source file (`decide.src.js`, `check.src.js`):
@@ -33,13 +33,15 @@ const CODE_NODES = [
 ];
 
 /**
- * Non-code parameters kept as files: the language-model prompt and the extracted fields.
+ * Non-code parameters kept as files: the language-model prompt, the extracted fields and the texts
+ * of the messages that Telegram nodes send.
  * `prefix` is the n8n expression marker that the stored value starts with and the file omits.
  */
 const PARAM_FILES = [
   { workflow: 'booking', node: 'Send refusal', param: ['text'], file: 'booking/send-refusal.text.txt', prefix: '=', json: false },
   { workflow: 'booking', node: 'Extract booking', param: ['options', 'systemPromptTemplate'], file: 'booking/extract-booking.prompt.txt', prefix: '=', json: false },
   { workflow: 'booking', node: 'Extract booking', param: ['attributes'], file: 'booking/extract-booking.attributes.json', prefix: '', json: true },
+  { workflow: 'booking', node: 'Send help', param: ['text'], file: 'booking/send-help.text.txt', prefix: '', json: false },
   { workflow: 'booking', node: 'Send progress', param: ['text'], file: 'booking/send-progress.text.txt', prefix: '', json: false },
   { workflow: 'booking', node: 'Edit progress', param: ['text'], file: 'booking/edit-progress.text.txt', prefix: '', json: false },
   { workflow: 'booking', node: 'Failure notice', param: ['text'], file: 'booking/failure-notice.text.txt', prefix: '=', json: false },

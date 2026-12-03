@@ -25,6 +25,7 @@ A button pressed by such a person changes neither the draft nor the message with
 | You do | Bot does |
 |---|---|
 | Write or press a button without an active record in `admins` | Replies `Доступ лише для адміністраторів. Ваш Telegram id: …` and does nothing else |
+| Send `/start` or `/help` (typed, or picked from the command menu) | Replies with a short help on how to write a request (see "Examples"). No language model, no draft, nothing read or written about appointments, no `⏳ Опрацьовую…` |
 | Send a complete request, e.g. `Запиши Петренко на масаж 2026-12-07 о 15:00` | Matches the client, finds doctor and room pairs that pass the check, then shows the booking (one pair) or up to 3 options as buttons |
 | Send a request with something missing, e.g. no time | Replies `Розібрано: …` with the parsed fields and `Не вистачає: час`; nothing is saved |
 | Name a procedure that is not in the `procedures` table | Replies `Процедуру «…» не знайдено` |
@@ -38,7 +39,7 @@ A button pressed by such a person changes neither the draft nor the message with
 | Press **Так** | Reads the appointments again and re-runs the check. If it passes, appends a row to `Записи` and a row to `Журнал` and replies `Запис №N створено …`. If the slot was taken meanwhile, writes nothing to `Записи`, appends a `Відхилено` row to `Журнал` and replies `Не вдалося записати: місце вже недоступне.` with the reasons |
 | Press a button on a draft that is already handled | Replies `Цей запис уже оброблено (статус: …)`; no second row is written |
 | A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written |
-| Send any text message | At once shows `⏳ Опрацьовую…`. The final reply (options, confirmation, refusal) replaces that message by editing it, so one request leaves one message in the chat |
+| Send any other text message | At once shows `⏳ Опрацьовую…`. The final reply (options, confirmation, refusal) replaces that message by editing it, so one request leaves one message in the chat |
 | Press any button | At once edits the message that carried the button into `⏳ Опрацьовую…` (the old buttons disappear, so the same button cannot be pressed twice), then edits it into the result |
 | Telegram refuses the edit, or `⏳ Опрацьовую…` could not be sent | A failed edit is first tried again (3 attempts, 1 s apart), so a passing connection error still updates the same message. If every attempt fails, or there was no progress message, the reply is sent as a new message, so it is never lost. If it was the edit that failed, the bot then deletes the message it could not edit, so one message is left. The old message stays if Telegram refuses the deletion (for example it is older than 48 hours) |
 | A step fails after `⏳ Опрацьовую…` was shown (for example a table cannot be read) | Replaces that message (or the message with the pressed button, without its buttons) with `⚠️ Не вдалося опрацювати запит. Спробуйте ще раз. (помилка №<number>)`. The number is the id of the failed execution in n8n's Executions list, where it stays marked as failed |
@@ -46,6 +47,25 @@ A button pressed by such a person changes neither the draft nor the message with
 The duration is the procedure's default (`procedures.duration_min`) unless the message states one (for example `на 30 хвилин`). The price written to the sheet is the procedure's price at the moment of booking.
 
 ### Examples
+
+Help, the same reply for `/start` and `/help`:
+
+```
+/help
+
+Я записую клієнтів на процедури.
+
+Напишіть, кого, на яку процедуру, коли і о котрій, наприклад:
+Запиши Петренко на масаж завтра о 15:00
+
+Можна вказати лікаря та тривалість:
+Запиши Петренко до Коваля на масаж у понеділок о 15:00 на 30 хвилин
+
+Я перевірю лікаря та кабінет і покажу варіанти. Запис з’явиться лише після кнопки «Так».
+Клієнт уже має бути в списку клієнтів: нових я не створюю.
+```
+
+A command counts only at the start of the message (`/help`, `/Help`, `/start <anything>`, `/help@botname`). A text that merely contains `/help` further on, or another command such as `/cancel`, is treated as a booking request.
 
 Request with no doctor named; the bot offers options:
 
@@ -122,7 +142,7 @@ Confirmed and written:
 Ціна: 800 грн
 ```
 
-The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`); the replies shown are the texts the workflow produced in the tests below, except the busy-doctor reply, which was produced by running `n8n/book-appointment.js` locally.
+The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`); the replies shown are the texts the workflow produced in the tests below, except the busy-doctor reply, which was produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
 
 ## How it works
 
@@ -133,8 +153,11 @@ Telegram Trigger (message + callback_query)
                               \- no  -> Send refusal
        yes -> Button?
   Button?
-       yes -> Answer Query -> Edit progress -> Get draft ------------------------+
-       no  -> Has text? -> Extract booking (LLM) ---------------+
+       yes -> Answer Query -> Edit progress -> Get draft -------+
+       no  -> Has text? -> Help command?
+                             yes -> Send help (end)
+                             no  -> Send progress -> Extract booking (LLM)
+                                                                |
                                                                 v
   Get clients ... Get admins (10 Data Tables) -> Get appointments (sheet "Записи") -> Decide
   Decide -> Appointment row? -- yes -> Append appointment -> Append log -> Draft change?
@@ -153,6 +176,7 @@ Telegram Trigger (message + callback_query)
                   -> Resent? -- yes -> Delete progress
 ```
 
+- `Help command?` matches the message text against `^/(start|help)(@\w+)?(\s|$)`, ignoring case. It comes after the access check, so a stranger who sends `/help` gets only the refusal. The help text is in `send-help.text.txt`.
 - The nine `Edit *` reply nodes have **Retry On Fail** (3 tries, 1000 ms). `Already edited?` is true when Telegram answers `message is not modified`, which means an earlier try changed the message although its answer was lost.
 - `Resent?` is true only when `Resend as new` ran, and `Delete progress` runs after the new message was sent: if sending fails, nothing is deleted. A refused deletion is ignored and the execution still succeeds.
 - `Check access` is a Code node built from `check-access.src.js` and the module `n8n/access.js`. `Get access list` and `Check access` stop the execution on an error, so a failed read lets nobody in. The refusal text is in `send-refusal.text.txt`.
@@ -180,6 +204,14 @@ Telegram Trigger (message + callback_query)
 5. The export already carries the ids of the project's n8n: the eleven Data Tables, the test spreadsheet and the Telegram, Google Service Account and OpenAI credentials. Check that each node shows its credential and table. On another n8n, select your own credentials and tables in those nodes (the ids will not resolve there).
 6. Add your own Telegram id to the table `admins` (`active` = `true`) before using the bot. The seeded ids are fictional, so without this the bot refuses you too; its refusal shows your id.
 7. Activate the workflow. A Telegram bot has one webhook: if the learning sandbox workflow ("Clinic") uses the same bot token, deactivate it first or give this workflow its own bot.
+8. Set the bot's command menu: in `@BotFather` send `/setcommands`, choose the bot and send these two lines in one message:
+
+   ```
+   start - Почати роботу з ботом
+   help - Як записати клієнта
+   ```
+
+   The menu is a setting of the bot, not of the workflow, so it stays after a re-import. Everyone who opens the bot sees it; a person who is not an administrator still gets only the refusal.
 
 The administrator's name in `Створив` comes from the `admins` table (matched by Telegram id); an unknown id is written as the raw number.
 
@@ -275,3 +307,14 @@ Only the first failed condition of an appointment is reported, so the refusal ab
 
 Not run live: a second **Так** on an already handled draft. The first press removes the buttons, so it cannot normally be repeated from the chat; it is covered by the pinned test above. Two very quick presses before the buttons disappear were not tried.
 
+### Live run of the help commands (2026-12-03)
+
+Run by the owner in Telegram after importing the workflow and setting the command menu; the outcomes below were read from the n8n executions (258-262). The owner confirmed that the command menu lists `/start` and `/help`. The spreadsheet itself was not compared by hand.
+
+| Scenario | Result |
+|---|---|
+| `/start` (258) | The help text; the run goes `Help command?` -> `Send help` and ends, with no progress message, language model, draft or appointment data node |
+| `/help` (259) | The same reply by the same path |
+| `Запиши Петренко на масаж завтра о 15:00`, option, **Так** (260-262) | `Help command?` passes it to `Send progress` and `Extract booking`; three options, the confirmation, then `Запис №13 створено` for 2026-12-04 |
+
+Not run live: `/help` from a person who is not an active administrator. `Send help` can be reached only through the access check, which `n8n/help.workflow.test.js` covers.

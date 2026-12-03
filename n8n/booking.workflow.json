@@ -3372,6 +3372,63 @@
           "combinator": "and"
         }
       }
+    },
+    {
+      "id": "a84504b1-35b3-4d79-8455-9496bce05c3d",
+      "name": "Help command?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        330,
+        380
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "help-command",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "/^\\/(start|help)(@\\w+)?(\\s|$)/i",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "6141eeef-a765-4867-b19b-578d055664e9",
+      "name": "Send help",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        330,
+        560
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $json.message.chat.id }}",
+        "text": "Я записую клієнтів на процедури.\n\nНапишіть, кого, на яку процедуру, коли і о котрій, наприклад:\nЗапиши Петренко на масаж завтра о 15:00\n\nМожна вказати лікаря та тривалість:\nЗапиши Петренко до Коваля на масаж у понеділок о 15:00 на 30 хвилин\n\nЯ перевірю лікаря та кабінет і покажу варіанти. Запис з’явиться лише після кнопки «Так».\nКлієнт уже має бути в списку клієнтів: нових я не створюю.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_CREDENTIAL",
+          "name": "Telegram account"
+        }
+      }
     }
   ],
   "connections": {
@@ -3455,7 +3512,7 @@
       "main": [
         [
           {
-            "node": "Send progress",
+            "node": "Help command?",
             "type": "main",
             "index": 0
           }
@@ -4359,6 +4416,24 @@
         [
           {
             "node": "Resend as new",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Help command?": {
+      "main": [
+        [
+          {
+            "node": "Send help",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send progress",
             "type": "main",
             "index": 0
           }
