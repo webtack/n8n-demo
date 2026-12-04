@@ -4,7 +4,10 @@ These rules apply to this project. They are a local copy of the owner's global w
 
 ## Project
 
-- Project: `clinic-n8n`. Purpose, stack, hosting and integrations are not documented yet.
+- Project: `clinic-n8n`, booking automation for a clinic. The administrator writes to a Telegram bot who to book and for which procedure; the bot offers an available doctor, room and time, and writes the appointment only after a button confirms it. Overview and documentation: [docs/README.md](docs/README.md).
+- Stack: n8n workflows (`n8n/*.workflow.json`) with their logic in JavaScript modules tested by `node --test n8n/` (Node 20.12 or newer); a Python script generates the test spreadsheet and the seed.
+- Integrations: Telegram (interface), OpenAI (turns a message into fields), n8n Data Tables (reference data and administrators), Google Sheets through a service account (appointments and the log).
+- Hosting: the workflows run on an n8n instance; the repository does not say where it is hosted. Instance ids live in `.env` (see below).
 
 ## Language
 
