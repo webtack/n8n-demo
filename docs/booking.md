@@ -268,6 +268,7 @@ Telegram Trigger (message + callback_query)
                   -> Resent? -- yes -> Delete progress
 ```
 
+- `Answer Query` only stops the loading indicator on the pressed button, so its failure (for example a dropped connection to Telegram) does not stop the run (**On Error: Continue**): the button press is processed as usual. The nodes after it read the press from `Telegram Trigger`, not from its output.
 - `Help command?` matches the message text against `^/(start|help)(@\w+)?(\s|$)`, ignoring case. It comes after the access check, so a stranger who sends `/help` gets only the refusal. The help text is in `send-help.text.txt`.
 - The nine `Edit *` reply nodes have **Retry On Fail** (3 tries, 1000 ms). `Already edited?` is true when Telegram answers `message is not modified`, which means an earlier try changed the message although its answer was lost.
 - `Resent?` is true only when `Resend as new` ran, and `Delete progress` runs after the new message was sent: if sending fails, nothing is deleted. A refused deletion is ignored and the execution still succeeds.

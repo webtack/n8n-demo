@@ -59,6 +59,7 @@
     },
     {
       "id": "84ea5660-62b3-448b-ae82-8c1fd0960527",
+      "onError": "continueRegularOutput",
       "name": "Answer Query",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,

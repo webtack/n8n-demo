@@ -54,3 +54,9 @@ test('an edit that was already applied is not resent', () => {
   assert.strictEqual(condition.operator.operation, 'true');
   assert.deepStrictEqual(outputs('Already edited?'), [[], ['Resend as new']]);
 });
+
+// Acknowledging a button press is cosmetic: a dropped connection there must not lose the press.
+test('a failed acknowledgement of a button press does not stop it', () => {
+  assert.strictEqual(node('Answer Query').onError, 'continueRegularOutput');
+  assert.deepStrictEqual(outputs('Answer Query'), [['Edit progress']]);
+});
