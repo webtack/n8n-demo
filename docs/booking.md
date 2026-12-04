@@ -289,7 +289,7 @@ Telegram Trigger (message + callback_query)
 ## Setup
 
 1. In n8n create credentials: **Telegram** (bot token from `@BotFather`), **OpenAI** (API key) and **Google Service Account** (service account JSON). Share the spreadsheet with the service account's email as an editor.
-2. The Data Tables listed in [reference-data.md](reference-data.md) must exist and be filled, plus the `drafts` table from the [learning sandbox](learning/README.md) (`chat_id` number, `text`, `status`, `payload` strings).
+2. The Data Tables listed in [reference-data.md](reference-data.md) must exist and be filled, plus a `drafts` table for bookings that wait for a button press (`chat_id` number; `text`, `status`, `payload` strings).
 3. The spreadsheet needs two sheets with a header row each:
    - `Записи`: Номер, Дата, Початок, Кінець, Лікар, Кабінет, Клієнт, Процедура, Ціна, Статус, Створив, Створено. Format the date, start, end and created columns as **Plain text** (Format → Number → Plain text), or Sheets may convert a hand-typed value and the bot will report that row as unreadable.
    - `Журнал`: Час, Адміністратор, Дія, Номер запису, Опис.
@@ -298,7 +298,7 @@ Telegram Trigger (message + callback_query)
 4. Import `n8n/booking.workflow.json` into a **new** workflow (**Create workflow → Import from file**). Importing into a workflow that already has nodes adds a second copy of every node; deactivate and delete the old Booking after the new one works (a Telegram bot has one webhook).
 5. The export already carries the ids of the project's n8n: the eleven Data Tables, the test spreadsheet and the Telegram, Google Service Account and OpenAI credentials. Check that each node shows its credential and table. On another n8n, select your own credentials and tables in those nodes (the ids will not resolve there).
 6. Add your own Telegram id to the table `admins` (`active` = `true`) before using the bot. The seeded ids are fictional, so without this the bot refuses you too; its refusal shows your id.
-7. Activate the workflow. A Telegram bot has one webhook: if the learning sandbox workflow ("Clinic") uses the same bot token, deactivate it first or give this workflow its own bot.
+7. Activate the workflow. A Telegram bot has one webhook: if another workflow uses the same bot token, deactivate it first or give this workflow its own bot.
 8. Set the bot's command menu: in `@BotFather` send `/setcommands`, choose the bot and send these two lines in one message:
 
    ```

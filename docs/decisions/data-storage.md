@@ -27,7 +27,7 @@ Names of tables and columns are technical and in English; stored values that the
 | Table | Purpose |
 |---|---|
 | `clients` | Last name, first name, phone, note, active flag. The check receives one label `Last First · phone` per active client; the phone tells namesakes apart. |
-| `doctors` | Doctors with aliases (used by the learning sandbox) and an active flag. |
+| `doctors` | Doctors with aliases and an active flag. |
 | `rooms` | Rooms with an active flag. |
 | `procedures` | Name, duration (min), price, active flag. |
 | `procedure_rooms` | Allowed rooms per procedure, one row per pair. An **empty room** lets the procedure be performed in every room; an empty room prevails over concrete rooms of the same procedure, and a procedure with no row is an error (not performed in any room). |
@@ -35,7 +35,7 @@ Names of tables and columns are technical and in English; stored values that the
 | `work_schedule` | Working hours per doctor and weekday, one row per doctor and day. |
 | `rules`, `rule_procedures` | Procedure rules and the procedures each rule is linked to (see "Procedure rules"). |
 | `admins` | Allow-list of administrators (name, Telegram id, active flag). |
-| `drafts` | Technical: drafts of the booking bot and of the learning sandbox, with their status. |
+| `drafts` | Technical: drafts of the booking bot, with their status. |
 
 A normaliser, `n8n/reference-data.js` (`buildReferenceData(tables)`), turns the rows of these tables into the `data` object the check expects and returns a list of integrity problems (an unknown doctor in a link, a duplicate client, a procedure that cannot be booked…). It never repairs or drops a record silently. An empty room cell is read as the marker `Будь-який`, which `checkAppointment` reads as "any room"; the same mapping is pinned by `n8n/check-appointment.no-rules.test.js`.
 
