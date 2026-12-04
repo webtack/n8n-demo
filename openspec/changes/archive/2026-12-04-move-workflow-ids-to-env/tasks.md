@@ -15,6 +15,6 @@
 
 ## 3. Git history
 
-- [ ] 3.1 Wait until the owner asks to commit and the working tree is clean; confirm no remote is configured. Verify: `git status --porcelain` and `git remote` are empty.
-- [ ] 3.2 Get the owner's explicit confirmation, create a `git bundle` backup outside the repository, then rewrite all commits with `git filter-branch` as in the design (identifiers only). Verify: the bundle passes `git bundle verify`; the commit count, authors, committers, dates and messages are unchanged; the working tree equals the one before the rewrite.
-- [ ] 3.3 Remove `refs/original`, expire the reflog and prune. Verify: a search of all objects and commit messages finds none of the 15 values, no document refers to an old commit hash, and `node --test n8n/` passes. Tell the owner where the backup is, as it still holds the ids.
+- [x] 3.1 Wait until the owner asks to commit and the working tree is clean; confirm no remote is configured. Verify: `git status --porcelain` and `git remote` are empty.
+- [x] 3.2 Get the owner's explicit confirmation, create a `git bundle` backup outside the repository, then rewrite all commits with `git filter-branch` as in the design (identifiers only). Verify: the bundle passes `git bundle verify`; the commit count, authors, committers, dates and messages are unchanged; the working tree equals the one before the rewrite.
+- [x] 3.3 Remove `refs/original`, expire the reflog and prune. Verify: a search of all objects and commit messages finds none of the 15 values, no document refers to an old commit hash, and `node --test n8n/` passes. Tell the owner where the backup is, as it still holds the ids.
