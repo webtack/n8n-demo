@@ -4,7 +4,7 @@ A Telegram bot for the clinic administrator; nobody else can use it (see "Who ma
 
 Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor, duration, and a part of the day or an "after" / "before" limit). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
 
-The workflow export is `n8n/booking.workflow.json`; the logic lives in `n8n/book-appointment.js` (tested with `node --test n8n/`).
+The workflow export is `n8n/booking.workflow.json` (with placeholders instead of ids, see [Setup](#setup)); the logic lives in `n8n/book-appointment.js` (tested with `node --test n8n/`).
 
 ## Who may use the bot
 
@@ -295,8 +295,26 @@ Telegram Trigger (message + callback_query)
    - `Журнал`: Час, Адміністратор, Дія, Номер запису, Опис.
 
    To cancel an appointment by hand, set its `Статус` to `Скасовано`; the bot then ignores the row.
-4. Import `n8n/booking.workflow.json` into a **new** workflow (**Create workflow → Import from file**). Importing into a workflow that already has nodes adds a second copy of every node; deactivate and delete the old Booking after the new one works (a Telegram bot has one webhook).
-5. The export already carries the ids of the project's n8n: the eleven Data Tables, the test spreadsheet and the Telegram, Google Service Account and OpenAI credentials. Check that each node shows its credential and table. On another n8n, select your own credentials and tables in those nodes (the ids will not resolve there).
+4. Give the project the ids of your n8n. The committed exports hold placeholders such as `REPLACE_WITH_YOUR_DRAFTS_TABLE`; the values live in `.env`, which git ignores. Copy the template and fill in every line:
+
+   ```bash
+   cp -n .env.example .env
+   ```
+
+   | Variable | Where to find the value |
+   |---|---|
+   | `N8N_TABLE_<NAME>` (eleven) | Open the table `<name>` under **Data tables**; the id is the last part of the page address (`.../datatables/<id>`). `N8N_TABLE_WORK_SCHEDULE` is the table `work_schedule`. |
+   | `N8N_SPREADSHEET_ID` | The spreadsheet address: `https://docs.google.com/spreadsheets/d/<id>/edit`. |
+   | `N8N_CREDENTIAL_TELEGRAM`, `N8N_CREDENTIAL_OPENAI`, `N8N_CREDENTIAL_GOOGLE` | Open the credential under **Credentials**; the id is the last part of the page address (`.../credentials/<id>`). |
+
+   An example line (fictional id): `N8N_TABLE_DRAFTS=AbCd1234EfGh5678`.
+5. Build the files to import (Node 20.12 or newer):
+
+   ```bash
+   node n8n/workflow-ids.js
+   ```
+
+   It writes `n8n/booking.workflow.local.json` and `n8n/reference-data-check.workflow.local.json` with your ids; git ignores them. If a value is missing, it names every missing variable and writes nothing. Import `n8n/booking.workflow.local.json` (not `booking.workflow.json`) into a **new** workflow (**Create workflow → Import from file**), then check that each node shows its credential and table. Importing into a workflow that already has nodes adds a second copy of every node; deactivate and delete the old Booking after the new one works (a Telegram bot has one webhook).
 6. Add your own Telegram id to the table `admins` (`active` = `true`) before using the bot. The seeded ids are fictional, so without this the bot refuses you too; its refusal shows your id.
 7. Activate the workflow. A Telegram bot has one webhook: if another workflow uses the same bot token, deactivate it first or give this workflow its own bot.
 8. Set the bot's command menu: in `@BotFather` send `/setcommands`, choose the bot and send these two lines in one message:
@@ -307,6 +325,19 @@ Telegram Trigger (message + callback_query)
    ```
 
    The menu is a setting of the bot, not of the workflow, so it stays after a re-import. Everyone who opens the bot sees it; a person who is not an administrator still gets only the refusal.
+
+### After editing a workflow in n8n
+
+Download the workflow (**⋯ → Download**) and put it back into placeholder form before it replaces the committed export; never copy a downloaded file over `n8n/*.workflow.json` by hand.
+
+```bash
+node n8n/workflow-ids.js --strip ~/Downloads/Booking.json booking   # writes n8n/booking.workflow.json
+node n8n/sync-code-nodes.js --write                                 # refreshes the node files
+node --test n8n/                                                    # fails if an id is left in an export
+git diff n8n/
+```
+
+The second argument is the export name (`booking` or `reference-data-check`). `--strip` needs no `.env`: it replaces the ids of tables, the spreadsheet and credentials and removes the links that contain them, as well as the instance id (`meta.instanceId`). It stops, naming the node, if it meets a table or credential type it does not know. It leaves everything else as downloaded, so check the diff for pinned data (`pinData`) with real names before committing.
 
 The administrator's name in `Створив` comes from the `admins` table (matched by Telegram id); an unknown id is written as the raw number.
 

@@ -50,14 +50,16 @@ These rules apply to this project. They are a local copy of the owner's global w
 ## n8n logic lives in files
 
 - Everything that holds logic in an n8n workflow is also kept as files in the project, so it can be read, debugged and reviewed outside n8n: the code of every Code node, language-model prompts and extracted fields, and the expressions of the other nodes. Files live under `n8n/nodes/<workflow>/`; pure logic lives in tested modules in `n8n/` that the node files bundle.
-- A new or changed node is not done until its file exists and matches the workflow export: edit the file or module, run `node n8n/sync-code-nodes.js --build` and `--apply` (or `--write` after editing in n8n), and add any new Code node, prompt or parameter file to `n8n/sync-code-nodes.js`. `node --test n8n/` must pass, since it fails on a file that differs from its workflow export.
+- A new or changed node is not done until its file exists and matches the workflow export: edit the file or module, run `node n8n/sync-code-nodes.js --build` and `--apply` (or, after editing in n8n, `--strip` the download as below and run `--write`), and add any new Code node, prompt or parameter file to `n8n/sync-code-nodes.js`. `node --test n8n/` must pass, since it fails on a file that differs from its workflow export.
 - Never leave logic only inside the workflow JSON. Trivial plumbing expressions (`{{ $json.text }}`) are listed in the generated `expressions.md` and need no file of their own.
 
 ## n8n workflow changes: local file, owner imports
 
 - A workflow change is made only in the local export `n8n/<workflow>.workflow.json` (and its node files, see above). The owner imports the file into n8n; the assistant does not change the live workflow.
 - Do not edit the live n8n instance through the n8n MCP server (`update_workflow`, `create_workflow_from_code`, `publish_workflow` and similar). Reading is allowed: workflow details, executions and their data, to check what happened after the owner ran a test.
-- The export carries the ids of the project's n8n (data tables, spreadsheet, credentials), so it imports as is. Import it into a new workflow, or empty the existing canvas first (select all, delete): importing onto existing nodes adds a second copy of every node.
+- The committed export holds placeholders (`REPLACE_WITH_YOUR_...`) instead of the ids of data tables, spreadsheet and credentials; the ids live only in `.env` (listed in `.env.example`). Never write a real id into a tracked file.
+- Before the owner imports a change, run `node n8n/workflow-ids.js`; the owner imports `n8n/<workflow>.workflow.local.json` (ignored by git), not the committed file. Import it into a new workflow, or empty the existing canvas first (select all, delete): importing onto existing nodes adds a second copy of every node.
+- An export downloaded from n8n goes through `node n8n/workflow-ids.js --strip <downloaded.json> <workflow>`, then `node n8n/sync-code-nodes.js --write`. A new data table or credential type is added to `n8n/workflow-ids.js` and `.env.example`.
 
 ## Git
 

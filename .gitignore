@@ -21,6 +21,8 @@ Desktop.ini
 .env
 .env.*
 !.env.example
+# Import files with the instance identifiers (node n8n/workflow-ids.js)
+n8n/*.workflow.local.json
 *.pem
 *.key
 credentials.json

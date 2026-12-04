@@ -75,8 +75,8 @@ The workflow **Reference data check** (`n8n/reference-data-check.workflow.json`)
 
 How to use it:
 
-1. In n8n choose **Import from file** and select `n8n/reference-data-check.workflow.json`.
-2. In each of the ten `Get <table>` nodes select the table of that name (the file holds placeholders such as `REPLACE_WITH_YOUR_CLIENTS_TABLE`).
+1. Put the ids of the ten tables into `.env` (the committed export holds placeholders such as `REPLACE_WITH_YOUR_CLIENTS_TABLE`; see [booking.md](booking.md#setup), step 4) and run `node n8n/workflow-ids.js`. The command needs the values of every export, so the other variables must be filled too.
+2. In n8n choose **Import from file** and select `n8n/reference-data-check.workflow.local.json`.
 3. Run it with **Execute workflow**. The `Check` node outputs `{problems, result}`:
    - `problems` is the integrity list from the table above; `[]` means the data is clean.
    - `result` is the check of the sample appointment (Monday 2026-12-07, 10:00–11:00, Коваль, Кабінет 1, Масаж, client `Іваненко Іван · +380 50 000 00 01`): `{"ok": true, "reasons": []}`.

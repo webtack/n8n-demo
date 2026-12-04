@@ -4461,6 +4461,6 @@
   },
   "pinData": {},
   "meta": {
-    "note": "Credentials and ids are placeholders; select your own after import."
+    "note": "Credentials and ids are placeholders; fill them in with node n8n/workflow-ids.js and import the .local.json file."
   }
 }

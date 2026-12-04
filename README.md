@@ -91,7 +91,12 @@ node --test n8n/
 
 You need an n8n instance, a Telegram bot token, an OpenAI API key and a Google service account. The steps are in [docs/booking.md](docs/booking.md#setup), and the data tables are described in [docs/reference-data.md](docs/reference-data.md). All documentation starts at [docs/README.md](docs/README.md).
 
-The workflow export refers to the ids of the author's n8n tables, spreadsheet and credentials; select your own after importing it.
+The committed workflow exports hold placeholders instead of ids. Fill your ids into `.env`, then build the files to import:
+
+```bash
+cp -n .env.example .env   # then fill in the values
+node n8n/workflow-ids.js  # writes n8n/*.workflow.local.json
+```
 
 ## Known limitations
 
