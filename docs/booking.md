@@ -213,6 +213,21 @@ Named doctor busy: `Коваль` already has a `Масаж` on 2026-12-07 15:00
 
 Without a doctor named, only free doctors are offered. Which procedures keep the doctor busy is set by the rules in [reference-data.md](reference-data.md#the-tables).
 
+Client already booked: `Петренко` has a `Масаж` with `Коваль` on 2026-12-07 15:00-16:00, so an overlapping appointment is refused although another doctor and room are free:
+
+```
+Запиши Петренко до Бондар на масаж 2026-12-07 о 15:30
+
+Не вдалося знайти варіант запису.
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-07, 15:30-16:30
+Ціна: 800 грн
+Помилка: клієнт уже записаний на цей час
+```
+
+One client has one appointment at a time, whatever the doctor, room or procedure; one that starts when another ends is accepted. A search offers no time that overlaps the client's appointment, and **Так** is refused if such an appointment was added after the confirmation. The client is recognised by the exact text of the `Клієнт` cell (name and phone, as the bot writes it), so namesakes are different clients, and a row typed by hand with another spelling or phone is not recognised.
+
 Progress and failure (one message, edited in place):
 
 ```
@@ -235,7 +250,7 @@ Confirmed and written:
 Ціна: 800 грн
 ```
 
-The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`) with an empty `Записи`; the replies shown are the texts the workflow produced in the tests below, except the free time search replies and the busy-doctor reply, which were produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
+The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`) with an empty `Записи`; the replies shown are the texts the workflow produced in the tests below, except the free time search replies, the busy-doctor reply and the client-already-booked reply, which were produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
 
 ## How it works
 
@@ -345,7 +360,6 @@ The administrator's name in `Створив` comes from the `admins` table (matc
 
 - Rescheduling, cancelling through the bot, and creating clients through the bot.
 - In the search: a "show more" button, a date range such as "this week", and offering other times when a given time is taken.
-- Neither a booking nor a search checks whether the client is already booked at that time.
 - Roles among administrators: in a shared chat any administrator can press the buttons of another one's request.
 - Two administrators confirming the same slot at the same moment: the second check narrows the window to the gap between the read and the write, but Google Sheets gives no lock.
 - Extractor quality (names in other cases, relative dates) depends on the language model; the confirmation always shows the full date and time before anything is written.
@@ -478,3 +492,17 @@ Not run live: a fully booked day (covered by the unit tests; it replies like the
 | `/help` after importing the workflow (285) | The reply read from the execution is the help text shown in "Examples"; the run ends at `Send help` |
 
 A request with a client's first name (`Запиши Петренко Марію на масаж у четвер`) was run live on 2026-12-04: the model returned the surname alone in one run and `Петренко Марія` as the surname in another, which then got "not found". The matching now accepts both; After the fix and the narrower field description the same request ran to a pressed **Ні** (executions 292 to 294): the model returned the two names separately and the client was matched. The case where it still returns both words as the surname is covered by the unit tests only.
+
+### Live run of the client check (2026-12-04)
+
+Run by the owner in Telegram after importing the workflow; the replies, offered slots and appended rows below were read from the n8n executions (304, 309, 311, 313 and 314). The spreadsheet itself was not compared by hand. All requests are a massage for Петренко on 2026-12-07; `Запис №21` (13:00-14:00 with Бондар) was created first (304).
+
+| Scenario | Result |
+|---|---|
+| Same time, another doctor: `… до Коваля … о 13:00` (314) | `Помилка: клієнт уже записаний на цей час`; no buttons, no draft, nothing appended. `Коваль` had no appointment at that time |
+| Same time, same doctor: `… до Бондар … 13 00` (309) | The same reply: the client is checked before the doctor |
+| Search without a doctor, `Після обіду` (311) | 12:00, 15:00 and 16:00 offered; no 13:00, although `Коваль` and a massage room were free then |
+| Back to back: the 12:00-13:00 slot, **Так** (313) | `Запис №22 створено`, ending when №21 starts |
+
+Not run live: an appointment of the client added between the confirmation and **Так**, a cancelled appointment and a namesake; they are covered by the unit tests.
+

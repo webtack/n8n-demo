@@ -19,6 +19,7 @@ const CLIENT = 'Іваненко Іван · +380 50 000 00 01';
 const MON = '2026-12-07'; // a Monday
 const TUE = '2026-12-08'; // a Tuesday (the part-time doctor does not work)
 const ANY = 'Будь-який'; // internal marker the function reads for an any-room row
+const OTHER = 'Петренко Марія · +380 50 000 00 03'; // for a second appointment at the same time
 
 /**
  * Build `procedureRooms` from sheet-like rows [procedure, room]. An empty string, a missing
@@ -39,7 +40,7 @@ function toProcedureRooms(rows) {
 function makeData() {
   const days = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт'];
   return {
-    clients: [CLIENT],
+    clients: [CLIENT, OTHER],
     doctors: ['Коваль', 'Шевчук', 'Лисенко'].map((name) => ({ name, active: true })),
     rooms: ['Кабінет 1', 'Кабінет 2', 'Кабінет 3'].map((name) => ({ name, active: true })),
     procedureRooms: toProcedureRooms([
@@ -73,7 +74,7 @@ const codes = (r) => r.reasons.map((x) => x.code);
 test('no rules: a room hosts one appointment at a time', () => {
   const d = makeData();
   d.appointments.push(appt({ doctor: 'Коваль', start: '10:00', end: '11:00' }));
-  const r = checkAppointment(d, appt({ doctor: 'Шевчук', procedure: 'Консультація', room: 'Кабінет 1', start: '10:30', end: '11:00' }));
+  const r = checkAppointment(d, appt({ client: OTHER, doctor: 'Шевчук', procedure: 'Консультація', room: 'Кабінет 1', start: '10:30', end: '11:00' }));
   assert.deepEqual(codes(r), ['room-busy']);
 });
 
@@ -103,7 +104,7 @@ test('no rules: one doctor in two rooms is NOT reported as busy (accepted gap)',
   // without a "Потрібен фахівець весь час" rule nothing ties the doctor up.
   const d = makeData();
   d.appointments.push(appt({ doctor: 'Коваль', room: 'Кабінет 1', start: '10:00', end: '11:00' }));
-  const r = checkAppointment(d, appt({ doctor: 'Коваль', room: 'Кабінет 2', start: '10:00', end: '11:00' }));
+  const r = checkAppointment(d, appt({ client: OTHER, doctor: 'Коваль', room: 'Кабінет 2', start: '10:00', end: '11:00' }));
   assert.equal(r.ok, true);
 });
 

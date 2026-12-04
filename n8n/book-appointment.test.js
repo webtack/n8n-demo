@@ -7,12 +7,13 @@ const seed = require('./seed/reference-data.seed.json');
 const { buildReferenceData } = require('./reference-data.js');
 const { checkAppointment } = require('./check-appointment.js');
 const {
-  matchClients, validateRequest, buildOptions, findSlots, readAppointments, nextNumber, toAppointmentRow,
+  matchClients, validateRequest, buildOptions, findSlots, readAppointments, nextNumber, toAppointmentRow, handleEvent,
 } = require('./book-appointment.js');
 
 const MON = '2026-12-07'; // a Monday
 const NOW = '2026-12-01 10:00';
 const IVAN1 = 'Іваненко Іван · +380 50 000 00 01';
+const OTHER = 'Петренко Марія · +380 50 000 00 03'; // client of the appointments that already exist
 
 /** Fresh reference data from the seed, with the given appointments. */
 function makeData(appointments = []) {
@@ -23,7 +24,7 @@ function makeData(appointments = []) {
 
 /** An existing appointment in the shape of the check. */
 function appt(o) {
-  return { id: 1, date: MON, client: IVAN1, status: 'Підтверджено', ...o };
+  return { id: 1, date: MON, client: OTHER, status: 'Підтверджено', ...o };
 }
 
 /** A request for the check, defaults to massage on Monday 15:00-16:00. */
@@ -219,7 +220,7 @@ test('buildOptions: a single accepted pair', () => {
 
 const row = (o = {}) => ({
   'Номер': '1', 'Дата': MON, 'Початок': '10:00', 'Кінець': '11:00', 'Лікар': 'Коваль', 'Кабінет': 'Кабінет 1',
-  'Клієнт': IVAN1, 'Процедура': 'Масаж', 'Ціна': '800', 'Статус': 'Підтверджено', ...o,
+  'Клієнт': OTHER, 'Процедура': 'Масаж', 'Ціна': '800', 'Статус': 'Підтверджено', ...o,
 });
 
 test('readAppointments: reads rows into the shape of the check', () => {
@@ -227,7 +228,7 @@ test('readAppointments: reads rows into the shape of the check', () => {
   assert.deepEqual(problems, []);
   assert.deepEqual(appointments[0], {
     id: 1, date: MON, start: '10:00', end: '11:00', doctor: 'Коваль', room: 'Кабінет 1',
-    client: IVAN1, procedure: 'Масаж', status: 'Підтверджено',
+    client: OTHER, procedure: 'Масаж', status: 'Підтверджено',
   });
 });
 
@@ -391,4 +392,32 @@ test('findSlots: a broken row of a day that is not examined does not matter', ()
   const later = row({ 'Дата': '2026-12-14', 'Початок': 'зранку' });
   assert.equal(slots({ date: '', doctor: 'Коваль' }, { rows: [later] }).slots.length, 8);
   assert.equal(slots({}, { rows: [later] }).problems.length, 0);
+});
+
+// ---- one appointment at a time per client (capability concurrency-limits) ----
+
+test('findSlots: no slot overlaps an appointment of the client, whatever the doctor and room', () => {
+  const own = row({ 'Клієнт': IVAN1, 'Початок': '15:00', 'Кінець': '16:00' });
+  // Бондар is free all day and has other rooms, so only the client's own appointment removes slots.
+  const r = slots({ doctor: 'Бондар', after: '14:00', before: '17:00' }, { rows: [own] });
+  assert.deepEqual(starts(r), ['14:00', '16:00']);
+  const other = slots({ doctor: 'Бондар', after: '14:00', before: '17:00' }, { rows: [{ ...own, 'Клієнт': OTHER }] });
+  assert.ok(starts(other).includes('15:00'));
+});
+
+test('"Так": the client was booked meanwhile, so only a log row is written', () => {
+  const p = {
+    stage: 'confirm', client: IVAN1, chosen: { doctor: 'Бондар', room: 'Кабінет 2' },
+    request: { procedure: 'Масаж', date: MON, start: '15:30', end: '16:30', price: 800 },
+  };
+  const out = handleEvent({
+    chatId: 1, fromId: 2, callback: 'yes:7', draft: { id: 7, status: 'pending', payload: JSON.stringify(p) },
+    data: makeData(), procedures: PROCS, admins: [], now: NOW,
+    rows: [row({ 'Клієнт': IVAN1, 'Початок': '15:00', 'Кінець': '16:00' })],
+  }, checkAppointment);
+  assert.equal(out.appendRow, undefined);
+  assert.equal(out.draft.status, 'refused');
+  assert.equal(out.logRow['Дія'], 'Відхилено');
+  assert.match(out.logRow['Опис'], /Помилка: клієнт уже записаний на цей час/);
+  assert.match(out.reply.text, /Помилка: клієнт уже записаний на цей час/);
 });

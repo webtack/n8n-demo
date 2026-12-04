@@ -46,7 +46,7 @@ A language model only turns the message into fields: client, procedure, date, ti
 |---|---|
 | Understands free text in Ukrainian | Finds the client; asks which one when namesakes match |
 | Resolves "tomorrow" or a weekday name to a date | Checks doctor skill, working hours, room and procedure rules |
-| Returns names in their base form | Rejects a busy doctor or room and a time in the past |
+| Returns names in their base form | Rejects a busy doctor or room, a client already booked at that time, and a time in the past |
 | | Offers only options that pass the check, and searches free time when none is given |
 | | Checks again before writing, so a slot taken meanwhile is refused |
 

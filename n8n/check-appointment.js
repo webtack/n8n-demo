@@ -7,7 +7,8 @@
  * the n8n Data Tables by n8n/reference-data.js).
  *
  * The first failing check is reported; the rule maximums report every exceeded rule.
- * Order of checks: client, doctor, doctor skill, room allowed, working hours, unknown rule kind,
+ * Order of checks: client, doctor, doctor skill, room allowed, working hours, client busy (the same
+ * client label has an overlapping appointment, whatever the doctor or room), unknown rule kind,
  * specialist busy, room busy (a room without a capacity rule hosts one appointment at a time),
  * rule maximums.
  */
@@ -66,6 +67,7 @@ function peak(appt, members) {
  *   `procedureRooms` ({procedure, room}), `skills` ({doctor, procedure}),
  *   `schedule` ({doctor, day, start, end}), `rules` ({id, room, kind, value, procedures[]} — the rows of the
  *   rule list with their procedures from the rule-procedure link list), `appointments` (other appointments).
+ *   A client is identified by the exact label, so namesakes with different phones are different clients.
  * @param {object} appt The appointment: {id?, date "YYYY-MM-DD", start "HH:MM", end "HH:MM", doctor,
  *   room, client, procedure, status}. An existing appointment is excluded from `data.appointments` by `id`.
  * @returns {{ok: boolean, reasons: {code: string, message: string}[]}}
@@ -73,6 +75,7 @@ function peak(appt, members) {
  * const r = checkAppointment(data, { date: '2026-12-07', start: '10:00', end: '10:20', doctor: 'Лисенко',
  *   room: 'Кабінет Фізіо', client: 'Іваненко Іван · +380 50 000 00 01', procedure: 'ЕФ', status: 'Підтверджено' });
  * // r.ok === false, r.reasons[0].code === 'rule-max' when ЕФ and СМТ together would exceed their maximum
+ * // r.reasons[0].code === 'client-busy' when Іваненко already has an appointment that overlaps 10:00-10:20
  */
 function checkAppointment(data, appt) {
   const fail = (code, message) => ({ ok: false, reasons: [{ code, message: `Помилка: ${message}` }] });
@@ -96,6 +99,10 @@ function checkAppointment(data, appt) {
   }
 
   const others = data.appointments.filter((o) => o.status !== CANCELLED && (appt.id === undefined || o.id !== appt.id));
+  // One person cannot be in two places: no rule or room can allow it. Back-to-back appointments do not overlap.
+  if (others.some((o) => o.client === appt.client && overlap(o, appt))) {
+    return fail('client-busy', 'клієнт уже записаний на цей час');
+  }
   const rules = data.rules.filter((r) => applies(r, appt));
 
   // A rule of a kind the check does not know, or with an invalid value, is an error, never ignored.

@@ -10,6 +10,7 @@ const { checkAppointment } = require('./check-appointment.js');
 const seed = require('./seed/reference-data.seed.json');
 
 const MON = '2026-12-07'; // a Monday
+const OTHER = 'Петренко Марія · +380 50 000 00 03'; // client of the existing appointment
 
 /** A confirmed Monday 14:00-15:00 massage of Коваль in Кабінет 1; override any field. */
 function appt(over = {}) {
@@ -17,10 +18,13 @@ function appt(over = {}) {
     client: 'Іваненко Іван · +380 50 000 00 01', procedure: 'Масаж', status: 'Підтверджено', ...over };
 }
 
-/** Reason codes of checking `next` against the seed data holding the appointment `existing`. */
+/**
+ * Reason codes of checking `next` against the seed data holding the appointment `existing`, which is given to
+ * another client so that only the doctor and room limits are at play.
+ */
 function codes(existing, next) {
   const { data } = buildReferenceData(JSON.parse(JSON.stringify(seed)));
-  data.appointments.push({ id: 1, ...existing });
+  data.appointments.push({ id: 1, ...existing, client: OTHER });
   return checkAppointment(data, next).reasons.map((r) => r.code);
 }
 

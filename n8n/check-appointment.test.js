@@ -11,11 +11,15 @@ const PHYSIO = ['ЕФ', 'СМТ', 'Міостимуляція', 'Магніто�
 const OLD = ['Масаж', 'Лазерна епіляція', 'Консультація', 'Мезотерапія', 'Первинний огляд', 'Чистка обличчя'];
 const CLIENT = 'Іваненко Іван · +380 50 000 00 01';
 const MON = '2026-12-07'; // a Monday
+const NAMESAKE = 'Іваненко Іван · +380 67 000 00 99'; // the same name as CLIENT, another phone
+const OTHER = 'Петренко Марія · +380 50 000 00 03';
+/** Label of a distinct client, so that parallel appointments do not belong to one person. */
+const clientNo = (n) => `Клієнт ${n} · +380 50 100 00 00`;
 
 /** Fresh fixture data per test, so a test may change it freely. */
 function makeData() {
   return {
-    clients: [CLIENT],
+    clients: [CLIENT, NAMESAKE, OTHER, ...Array.from({ length: 100 }, (_, i) => clientNo(100 + i))],
     doctors: ['Коваль', 'Лисенко', 'Ткачук'].map((name) => ({ name, active: true })),
     rooms: ['Кабінет 1', 'Кабінет 2', 'Кабінет 3', 'Кабінет Фізіо'].map((name) => ({ name, active: true })),
     procedureRooms: [
@@ -42,9 +46,10 @@ function makeData() {
 }
 
 let nextId = 100;
-/** An appointment in the physiotherapy room (override any field). */
+/** An appointment in the physiotherapy room (override any field); each one has its own client. */
 function phys(procedure, start, end, over = {}) {
-  return { id: nextId++, date: MON, start, end, doctor: 'Лисенко', room: 'Кабінет Фізіо', client: CLIENT,
+  const id = nextId++;
+  return { id, date: MON, start, end, doctor: 'Лисенко', room: 'Кабінет Фізіо', client: clientNo(id),
     procedure, status: 'Підтверджено', ...over };
 }
 const codes = (r) => r.reasons.map((x) => x.code);
@@ -85,7 +90,7 @@ test('a rule for room "Будь-який" applies in every room', () => {
   const d = makeData();
   const a = { id: 1, date: MON, start: '10:00', end: '11:00', doctor: 'Коваль', room: 'Кабінет 1', client: CLIENT, procedure: 'Масаж', status: 'Підтверджено' };
   d.appointments = [a];
-  const b = { id: 2, date: MON, start: '10:30', end: '11:30', doctor: 'Коваль', room: 'Кабінет 2', client: CLIENT, procedure: 'Масаж', status: 'Підтверджено' };
+  const b = { id: 2, date: MON, start: '10:30', end: '11:30', doctor: 'Коваль', room: 'Кабінет 2', client: OTHER, procedure: 'Масаж', status: 'Підтверджено' };
   assert.deepEqual(codes(checkAppointment(d, b)), ['doctor-busy']); // rule 4 (any room) ties the doctor up in both rooms
 });
 
@@ -157,10 +162,10 @@ test('room capacity: a fourth appointment of any procedure is rejected', () => {
 test('a room without a capacity rule hosts one appointment at a time', () => {
   const d = makeData();
   d.appointments = [{ id: 1, date: MON, start: '09:00', end: '09:45', doctor: 'Коваль', room: 'Кабінет 3', client: CLIENT, procedure: 'Консультація', status: 'Підтверджено' }];
-  const r = checkAppointment(d, { date: MON, start: '09:20', end: '09:40', doctor: 'Коваль', room: 'Кабінет 3', client: CLIENT, procedure: 'Консультація', status: 'Підтверджено' });
+  const r = checkAppointment(d, { date: MON, start: '09:20', end: '09:40', doctor: 'Коваль', room: 'Кабінет 3', client: OTHER, procedure: 'Консультація', status: 'Підтверджено' });
   assert.deepEqual(codes(r), ['doctor-busy']); // the same doctor, and "Консультація" ties the doctor up (rule 4)
   d.skills.push({ doctor: 'Лисенко', procedure: 'Консультація' });
-  const r2 = checkAppointment(d, { date: MON, start: '09:20', end: '09:40', doctor: 'Лисенко', room: 'Кабінет 3', client: CLIENT, procedure: 'Консультація', status: 'Підтверджено' });
+  const r2 = checkAppointment(d, { date: MON, start: '09:20', end: '09:40', doctor: 'Лисенко', room: 'Кабінет 3', client: OTHER, procedure: 'Консультація', status: 'Підтверджено' });
   assert.deepEqual(codes(r2), ['room-busy']);
 });
 
@@ -215,6 +220,35 @@ test('an existing appointment is not counted against itself', () => {
   const a = phys('СМТ', '10:00', '10:20');
   d.appointments = [a];
   assert.equal(checkAppointment(d, a).ok, true);
+});
+
+// --- concurrency-limits: one appointment at a time per client ------------------
+
+/** Data where CLIENT has a massage 15:00-16:00 with Коваль in Кабінет 1; `over` changes that appointment. */
+function booked(over = {}) {
+  const d = makeData();
+  d.appointments = [{ id: 1, date: MON, start: '15:00', end: '16:00', doctor: 'Коваль', room: 'Кабінет 1',
+    client: CLIENT, procedure: 'Масаж', status: 'Підтверджено', ...over }];
+  return d;
+}
+
+test('client busy: another doctor and room at an overlapping time is refused', () => {
+  const r = checkAppointment(booked(), phys('ЕФ', '15:30', '15:50', { client: CLIENT }));
+  assert.deepEqual(r.reasons, [{ code: 'client-busy', message: 'Помилка: клієнт уже записаний на цей час' }]);
+});
+
+test('client busy: back to back is accepted', () => {
+  assert.equal(checkAppointment(booked(), phys('ЕФ', '16:00', '16:20', { client: CLIENT })).ok, true);
+  assert.equal(checkAppointment(booked(), phys('ЕФ', '14:40', '15:00', { client: CLIENT })).ok, true);
+});
+
+test('client busy: a cancelled appointment does not count', () => {
+  const d = booked({ status: 'Скасовано' });
+  assert.equal(checkAppointment(d, phys('ЕФ', '15:30', '15:50', { client: CLIENT })).ok, true);
+});
+
+test('client busy: a namesake with another phone is another client', () => {
+  assert.equal(checkAppointment(booked(), phys('ЕФ', '15:30', '15:50', { client: NAMESAKE })).ok, true);
 });
 
 // --- order of checks ------------------------------------------------------------
