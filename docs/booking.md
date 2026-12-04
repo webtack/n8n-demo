@@ -75,12 +75,18 @@ Help, the same reply for `/start` and `/help`:
 Запиши Петренко на масаж завтра о 15:00
 
 Без години я запропоную вільний час. День теж можна не вказувати:
-Запиши Петренко на масаж у четвер ввечері
+Запиши Петренко на масаж у четвер
 Запиши Петренко на масаж
 
-Годину вказуйте разом із днем. Можна також назвати лікаря та тривалість:
-Запиши Петренко до Коваля на масаж у понеділок о 15:00 на 30 хвилин
+Можна уточнити, коли зручно (зранку, після обіду, ввечері, після або до певної години):
+Запиши Петренко на масаж у четвер ввечері
+Запиши Петренко на масаж після 16:00
+Запиши Петренко на масаж завтра до 14:00
 
+Можна назвати лікаря та тривалість, а якщо є однофамільці, то й ім’я клієнта:
+Запиши Петренко Марію до Коваля на масаж у понеділок о 15:00 на 30 хвилин
+
+Годину вказуйте разом із днем. Замість «завтра» чи дня тижня можна написати дату.
 Я перевірю лікаря та кабінет і покажу варіанти. Запис з’явиться лише після кнопки «Так».
 Клієнт уже має бути в списку клієнтів: нових я не створюю.
 ```
@@ -431,3 +437,11 @@ After the missing-skill cause was added and the workflow imported again (executi
 | `… до Шевчук на масаж`, a doctor who does not perform the procedure (282) | `Вільного часу немає.` with `Помилка: лікар не виконує цю процедуру`; no buttons, no draft |
 
 Not run live: a fully booked day (covered by the unit tests; it replies like the 18:00 case), a button of an earlier step, an unreadable row met by a search, and the new help text.
+
+### Live run of the extended help (2026-12-04)
+
+| Scenario | Result |
+|---|---|
+| `/help` after importing the workflow (285) | The reply read from the execution is the help text shown in "Examples"; the run ends at `Send help` |
+
+Not run live: a request with a client's first name (name matching is covered by the unit tests; the extractor's handling of a declined first name is not verified).
