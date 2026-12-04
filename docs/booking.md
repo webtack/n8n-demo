@@ -1,8 +1,8 @@
-# Booking bot: book an appointment at a given time
+# Booking bot: book an appointment or find free time
 
-A Telegram bot for the clinic administrator; nobody else can use it (see "Who may use the bot"). The administrator writes in free text who to book, for which procedure, on which day and at what time (optionally with a doctor and a duration). The bot finds a doctor and room that pass the appointment check, shows the booking, and writes it to Google Sheets only after the administrator presses **Так**.
+A Telegram bot for the clinic administrator; nobody else can use it (see "Who may use the bot"). The administrator writes in free text who to book, and for which procedure; the day, the time, a doctor and a duration are optional. With a time, the bot finds a doctor and room that pass the appointment check; without one, it offers free time to choose from. It then shows the booking, and writes it to Google Sheets only after the administrator presses **Так**.
 
-Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor and duration). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
+Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor, duration, and a part of the day or an "after" / "before" limit). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
 
 The workflow export is `n8n/booking.workflow.json`; the logic lives in `n8n/book-appointment.js` (tested with `node --test n8n/`).
 
@@ -27,9 +27,14 @@ A button pressed by such a person changes neither the draft nor the message with
 | Write or press a button without an active record in `admins` | Replies `Доступ лише для адміністраторів. Ваш Telegram id: …` and does nothing else |
 | Send `/start` or `/help` (typed, or picked from the command menu) | Replies with a short help on how to write a request (see "Examples"). No language model, no draft, nothing read or written about appointments, no `⏳ Опрацьовую…` |
 | Send a complete request, e.g. `Запиши Петренко на масаж 2026-12-07 о 15:00` | Matches the client, finds doctor and room pairs that pass the check, then shows the booking (one pair) or up to 3 options as buttons |
-| Send a request with something missing, e.g. no time | Replies `Розібрано: …` with the parsed fields and `Не вистачає: час`; nothing is saved |
+| Send a request with something missing: no client, no procedure, or a time without a day | Replies `Розібрано: …` with the parsed fields and, for example, `Не вистачає: дата`; nothing is saved |
+| Send a request without a time, e.g. `Запиши Петренко на масаж 2026-12-10` or `Запиши Петренко на масаж` | Searches free time (see "Free time search"). Asks `Коли зручно?` with a button for each part of the day that has free time |
+| Name a part of the day or a limit, e.g. `ввечері`, `після 16:00`, `до 14:00` | Offers the free slots that fit, without asking about the part of the day |
+| Press a part of the day | Searches that part again, with the appointments as they are now, and shows the slots |
+| Press a slot button | Shows the confirmation with the slot's date, time, doctor and room; **Так** and **Ні** work as for a booking at a given time |
+| Search when nothing is free | Replies `Вільного часу немає.` with no buttons, plus the cause if the named doctor is unknown, inactive or does not perform the procedure, nobody performs it, or no tried doctor works on the named day |
 | Name a procedure that is not in the `procedures` table | Replies `Процедуру «…» не знайдено` |
-| Ask for a time that is already past | Replies `Цей час уже минув` |
+| Ask for a time, or search a day, that is already past | Replies `Цей час уже минув` |
 | Name a client that is not in `clients` (or is inactive) | Replies `Клієнта «…» не знайдено. Бот не створює клієнтів: …`; no client is created |
 | Name a surname shared by several clients | Shows one button per client, labelled with name and phone; continues after you pick one |
 | Name a doctor | Only that doctor is tried. If that doctor cannot take the slot, the bot lists the reasons and never offers another doctor. The reason "процедура не виконується в цьому кабінеті" is shown only when no tried room allows the procedure |
@@ -38,13 +43,24 @@ A button pressed by such a person changes neither the draft nor the message with
 | Press **Ні** | Marks the draft `cancelled`; nothing is written |
 | Press **Так** | Reads the appointments again and re-runs the check. If it passes, appends a row to `Записи` and a row to `Журнал` and replies `Запис №N створено …`. If the slot was taken meanwhile, writes nothing to `Записи`, appends a `Відхилено` row to `Журнал` and replies `Не вдалося записати: місце вже недоступне.` with the reasons |
 | Press a button on a draft that is already handled | Replies `Цей запис уже оброблено (статус: …)`; no second row is written |
-| A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written |
+| A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written. A search that reaches such a day replies `Не можу шукати вільний час на <дата>: …` and offers nothing |
 | Send any other text message | At once shows `⏳ Опрацьовую…`. The final reply (options, confirmation, refusal) replaces that message by editing it, so one request leaves one message in the chat |
 | Press any button | At once edits the message that carried the button into `⏳ Опрацьовую…` (the old buttons disappear, so the same button cannot be pressed twice), then edits it into the result |
 | Telegram refuses the edit, or `⏳ Опрацьовую…` could not be sent | A failed edit is first tried again (3 attempts, 1 s apart), so a passing connection error still updates the same message. If every attempt fails, or there was no progress message, the reply is sent as a new message, so it is never lost. If it was the edit that failed, the bot then deletes the message it could not edit, so one message is left. The old message stays if Telegram refuses the deletion (for example it is older than 48 hours) |
 | A step fails after `⏳ Опрацьовую…` was shown (for example a table cannot be read) | Replaces that message (or the message with the pressed button, without its buttons) with `⚠️ Не вдалося опрацювати запит. Спробуйте ще раз. (помилка №<number>)`. The number is the id of the failed execution in n8n's Executions list, where it stays marked as failed |
 
 The duration is the procedure's default (`procedures.duration_min`) unless the message states one (for example `на 30 хвилин`). The price written to the sheet is the procedure's price at the moment of booking.
+
+### Free time search
+
+A search starts when the request has no start time. The client is matched first, including the choice between namesakes.
+
+- **Which days:** the named day only; without a day, today and the 13 days after it, earliest first.
+- **What is free:** a start on `:00` or `:30`, not earlier than now, for which at least one doctor and room pass the appointment check for the whole duration. A named doctor is never replaced.
+- **Parts of the day** (by the start): `Зранку` before 12:00, `Після обіду` from 12:00 to 16:59, `Ввечері` from 17:00. If only one part has free time, its slots are shown without asking.
+- **Limits:** `після 16:00` keeps slots that start at 16:00 or later; `до 14:00` keeps slots that end by 14:00.
+- **Slots shown:** up to 8 that do not overlap each other, each with one doctor and room; the weekday and date are on the button when no day was named. A single slot goes straight to the confirmation. To see later times than the ones shown, send the request again with `після …`.
+- A search writes nothing to `Записи` or `Журнал`.
 
 ### Examples
 
@@ -55,10 +71,14 @@ Help, the same reply for `/start` and `/help`:
 
 Я записую клієнтів на процедури.
 
-Напишіть, кого, на яку процедуру, коли і о котрій, наприклад:
+Напишіть, кого і на яку процедуру. Якщо знаєте час, додайте день і годину:
 Запиши Петренко на масаж завтра о 15:00
 
-Можна вказати лікаря та тривалість:
+Без години я запропоную вільний час. День теж можна не вказувати:
+Запиши Петренко на масаж у четвер ввечері
+Запиши Петренко на масаж
+
+Годину вказуйте разом із днем. Можна також назвати лікаря та тривалість:
 Запиши Петренко до Коваля на масаж у понеділок о 15:00 на 30 хвилин
 
 Я перевірю лікаря та кабінет і покажу варіанти. Запис з’явиться лише після кнопки «Так».
@@ -80,6 +100,72 @@ Request with no doctor named; the bot offers options:
 [ Коваль, Кабінет 1 ]
 [ Коваль, Кабінет 2 ]
 [ Бондар, Кабінет 1 ]
+```
+
+No time: the bot asks for the part of the day, offers slots, then asks to confirm:
+
+```
+Запиши Петренко на масаж 2026-12-10
+
+Коли зручно?
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-10
+Ціна: 800 грн
+[ Зранку ]
+[ Після обіду ]
+[ Ввечері ]
+
+                      <- after "Ввечері"
+Оберіть час:
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-10
+Ціна: 800 грн
+[ 17:00 · Коваль, Кабінет 1 ]
+[ 18:00 · Бондар, Кабінет 1 ]
+[ 19:00 · Бондар, Кабінет 1 ]
+
+                      <- after the first slot
+Підтвердити запис?
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Лікар: Коваль, Кабінет 1
+Дата: 2026-12-10, 17:00-18:00
+Ціна: 800 грн
+[ Так ] [ Ні ]
+```
+
+No day and a part of the day in the message (sent on 2026-12-01 at 10:00):
+
+```
+Запиши Петренко на масаж ввечері
+
+Оберіть час:
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Ціна: 800 грн
+[ Вт 01.12 17:00 · Коваль, Кабінет 1 ]
+[ Вт 01.12 18:00 · Бондар, Кабінет 1 ]
+[ Вт 01.12 19:00 · Бондар, Кабінет 1 ]
+[ Ср 02.12 17:00 · Коваль, Кабінет 1 ]
+[ Ср 02.12 18:00 · Бондар, Кабінет 1 ]
+[ Ср 02.12 19:00 · Бондар, Кабінет 1 ]
+[ Чт 03.12 17:00 · Коваль, Кабінет 1 ]
+[ Чт 03.12 18:00 · Бондар, Кабінет 1 ]
+```
+
+Nothing free (Sunday):
+
+```
+Запиши Петренко до Коваля на масаж 2026-12-06
+
+Вільного часу немає.
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Дата: 2026-12-06
+Ціна: 800 грн
+Помилка: поза графіком роботи лікаря
 ```
 
 Namesakes:
@@ -142,7 +228,7 @@ Confirmed and written:
 Ціна: 800 грн
 ```
 
-The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`); the replies shown are the texts the workflow produced in the tests below, except the busy-doctor reply, which was produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
+The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`) with an empty `Записи`; the replies shown are the texts the workflow produced in the tests below, except the free time search replies and the busy-doctor reply, which were produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
 
 ## How it works
 
@@ -179,6 +265,7 @@ Telegram Trigger (message + callback_query)
 - `Help command?` matches the message text against `^/(start|help)(@\w+)?(\s|$)`, ignoring case. It comes after the access check, so a stranger who sends `/help` gets only the refusal. The help text is in `send-help.text.txt`.
 - The nine `Edit *` reply nodes have **Retry On Fail** (3 tries, 1000 ms). `Already edited?` is true when Telegram answers `message is not modified`, which means an earlier try changed the message although its answer was lost.
 - `Resent?` is true only when `Resend as new` ran, and `Delete progress` runs after the new message was sent: if sending fails, nothing is deleted. A refused deletion is ignored and the execution still succeeds.
+- A request without `time` goes to the search in `handleEvent` (`findSlots`): every half-hour start is run through the same `buildOptions` and appointment check as a booking at a given time. The extractor returns the part of the day and the limits as separate fields (`day_part`, `after_time`, `before_time`); they are ignored when a time is given.
 - `Check access` is a Code node built from `check-access.src.js` and the module `n8n/access.js`. `Get access list` and `Check access` stop the execution on an error, so a failed read lets nobody in. The refusal text is in `send-refusal.text.txt`.
 - `Decide` is a Code node that holds `buildReferenceData`, `checkAppointment` and `handleEvent` (the files `n8n/reference-data.js`, `n8n/check-appointment.js` and `n8n/book-appointment.js` with comments removed). It writes nothing; it returns the reply, the draft change and the rows to append.
 - All logic of the workflow is also kept in files under `n8n/nodes/booking/`, so it can be read and debugged outside n8n (a line number in an n8n error is the line in the file):
@@ -187,8 +274,8 @@ Telegram Trigger (message + callback_query)
   - `expressions.md`: every expression of the other nodes (which field each node reads), generated.
   - After editing a module run `node n8n/sync-code-nodes.js --build`, then `--apply` to put the files into the workflow exports. After editing a node in n8n run `--write` to refresh the files. `node n8n/sync-code-nodes.js` without arguments checks that everything matches (also part of `node --test n8n/`).
 - The sheet rows are written before the draft is marked `confirmed`, so a failed write leaves the draft `pending` and the button can be pressed again.
-- The draft (`drafts` table) keeps the whole state of a pending booking in `payload`; buttons carry only the draft id and an index (`cl:<id>:<n>` client, `op:<id>:<n>` option, `yes:<id>`, `no:<id>`).
-- The Telegram node cannot build a keyboard of variable size, so `Keyboard layout` picks one of several Send nodes by the number of buttons (up to 8 client buttons).
+- The draft (`drafts` table) keeps the whole state of a pending booking in `payload`; buttons carry only the draft id and an index (`cl:<id>:<n>` client, `pd:<id>:<n>` part of the day, `op:<id>:<n>` option or free slot, `yes:<id>`, `no:<id>`).
+- The Telegram node cannot build a keyboard of variable size, so `Keyboard layout` picks one of several Send nodes by the number of buttons (up to 8 client or slot buttons).
 - Dates in `Записи` are plain text `YYYY-MM-DD`, times `HH:MM`. The workflow is set to the `Europe/Kyiv` time zone.
 
 ## Setup
@@ -217,12 +304,16 @@ The administrator's name in `Створив` comes from the `admins` table (matc
 
 ## Not covered yet
 
-- Searching for free slots, rescheduling, cancelling through the bot, and creating clients through the bot.
+- Rescheduling, cancelling through the bot, and creating clients through the bot.
+- In the search: a "show more" button, a date range such as "this week", and offering other times when a given time is taken.
+- Neither a booking nor a search checks whether the client is already booked at that time.
 - Roles among administrators: in a shared chat any administrator can press the buttons of another one's request.
 - Two administrators confirming the same slot at the same moment: the second check narrows the window to the gap between the read and the write, but Google Sheets gives no lock.
 - Extractor quality (names in other cases, relative dates) depends on the language model; the confirmation always shows the full date and time before anything is written.
 
 ## Test results
+
+These runs, and the live runs of 2026-12-02 and 2026-12-03 below, were made before free time search was added: a request without a time then replied `Не вистачає: час`.
 
 Run with `test_workflow` on the real Data Tables (fictional data) with the Telegram, OpenAI and Google Sheets nodes pinned:
 
@@ -318,3 +409,25 @@ Run by the owner in Telegram after importing the workflow and setting the comman
 | `Запиши Петренко на масаж завтра о 15:00`, option, **Так** (260-262) | `Help command?` passes it to `Send progress` and `Extract booking`; three options, the confirmation, then `Запис №13 створено` for 2026-12-04 |
 
 Not run live: `/help` from a person who is not an active administrator. `Send help` can be reached only through the access check, which `n8n/help.workflow.test.js` covers.
+
+### Live run of the free time search (2026-12-04)
+
+Run by the owner in Telegram after importing the workflow; the replies, extracted fields and appended rows below were read from the n8n executions (263-280). The spreadsheet itself was not compared by hand. All messages ask for a massage for Петренко; "четвер" was extracted as 2026-12-10 and "неділю" as 2026-12-06.
+
+| Scenario | Result |
+|---|---|
+| No day and no time (263-266) | `Коли зручно?` with three parts; `Зранку` gave 8 slots on 07.12, 08.12 and 09.12 with the date on each button; the first slot, **Так**: `Запис №14 створено` (2026-12-07 09:00-10:00) |
+| Named day, no time (267-270) | `Коли зручно?`; `Після обіду` gave 12:00 to 16:00; `Запис №15 створено` (15:00-16:00, Коваль) |
+| `… у четвер ввечері` (271-273) | `day_part` = `evening`; no question; 17:00, 18:00 and 19:00 with Бондар; `Запис №16 створено` (18:00-19:00) |
+| `… у четвер після 16:00` (274-276) | `after_time` = `16:00`; 16:00 and 17:00 (Коваль) and 19:00 (Бондар), without the slot taken by №16; `Запис №17 створено` (19:00-20:00) |
+| `… у четвер до 14:00` (277-279) | `before_time` = `14:00`; 09:00 to 13:00; `Запис №18 створено` (12:00-13:00) |
+| `… до Коваля на масаж у неділю` (280) | `Вільного часу немає.` with `Помилка: поза графіком роботи лікаря`; no buttons, no draft |
+
+After the missing-skill cause was added and the workflow imported again (executions 281-283):
+
+| Scenario | Result |
+|---|---|
+| `… до Коваля на масаж у четвер після 18:00`, a working day with no time left in the limit (281, 283) | `Вільного часу немає.` with no cause; no buttons, no draft |
+| `… до Шевчук на масаж`, a doctor who does not perform the procedure (282) | `Вільного часу немає.` with `Помилка: лікар не виконує цю процедуру`; no buttons, no draft |
+
+Not run live: a fully booked day (covered by the unit tests; it replies like the 18:00 case), a button of an earlier step, an unreadable row met by a search, and the new help text.

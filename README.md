@@ -25,16 +25,29 @@ After a button is picked the bot asks for **Так** (yes) or **Ні** (no), che
 Помилка: лікар зайнятий                           (error: the doctor is busy)
 ```
 
+When the time is not known yet, the administrator leaves it out ("Book Petrenko for a massage on 10 December"). The bot asks for a part of the day and offers free slots:
+
+```
+Запиши Петренко на масаж 2026-12-10
+
+Коли зручно?                                      (which part of the day)
+Клієнт: Петренко Марія · +380 50 000 00 03        (client)
+Процедура: Масаж                                  (procedure: massage)
+Дата: 2026-12-10                                  (date)
+Ціна: 800 грн                                     (price)
+[ Зранку ]  [ Після обіду ]  [ Ввечері ]          (morning, afternoon, evening)
+```
+
 ## The model reads, the code decides
 
-A language model only turns the message into fields: client, procedure, date, time, doctor and duration. Whether the appointment is possible is decided by plain JavaScript with tests.
+A language model only turns the message into fields: client, procedure, date, time (or a part of the day), doctor and duration. Whether the appointment is possible is decided by plain JavaScript with tests.
 
 | Done by the language model | Done by code |
 |---|---|
 | Understands free text in Ukrainian | Finds the client; asks which one when namesakes match |
 | Resolves "tomorrow" or a weekday name to a date | Checks doctor skill, working hours, room and procedure rules |
 | Returns names in their base form | Rejects a busy doctor or room and a time in the past |
-| | Offers only options that pass the check |
+| | Offers only options that pass the check, and searches free time when none is given |
 | | Checks again before writing, so a slot taken meanwhile is refused |
 
 ## How it works
@@ -82,7 +95,7 @@ The workflow export refers to the ids of the author's n8n tables, spreadsheet an
 
 ## Known limitations
 
-- It books at a given time only. Searching for free slots, rescheduling, cancelling and creating clients through the bot are not built.
+- Rescheduling, cancelling and creating clients through the bot are not built.
 - Google Sheets gives no lock: two confirmations at the same moment can still both be written.
 - The message text, including the client's name, is sent to the language model provider. This needs a decision before real client data is used.
 - The model can misread a message. The confirmation shows the full date and time before anything is written.

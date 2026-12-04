@@ -18,7 +18,19 @@
     },
     {
       "name": "time",
-      "description": "Appointment start time as HH:mm in 24-hour format. Omit if absent."
+      "description": "Exact appointment start time as HH:mm in 24-hour format. A part of the day (\"ввечері\") or a limit (\"після 16:00\", \"до 14:00\") is not a start time: use day_part, after_time or before_time for those. Omit if absent."
+    },
+    {
+      "name": "day_part",
+      "description": "Only when the message names a part of the day and no exact start time: \"morning\" (зранку, вранці, утром), \"afternoon\" (після обіду, вдень, после обеда, днем) or \"evening\" (ввечері, увечері, вечером). Omit if absent."
+    },
+    {
+      "name": "after_time",
+      "description": "Earliest allowed start as HH:mm, only when the message limits it from below (\"після 16:00\" -> \"16:00\", \"не раніше 10\" -> \"10:00\"). \"після обіду\" is day_part, not this. Omit if absent."
+    },
+    {
+      "name": "before_time",
+      "description": "Time by which the appointment has to end as HH:mm, only when the message limits it from above (\"до 14:00\" -> \"14:00\", \"перед 12\" -> \"12:00\"). Omit if absent."
     },
     {
       "name": "doctor",

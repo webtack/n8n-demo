@@ -7,7 +7,7 @@ const seed = require('./seed/reference-data.seed.json');
 const { buildReferenceData } = require('./reference-data.js');
 const { checkAppointment } = require('./check-appointment.js');
 const {
-  matchClients, validateRequest, buildOptions, readAppointments, nextNumber, toAppointmentRow,
+  matchClients, validateRequest, buildOptions, findSlots, readAppointments, nextNumber, toAppointmentRow,
 } = require('./book-appointment.js');
 
 const MON = '2026-12-07'; // a Monday
@@ -74,9 +74,25 @@ test('validateRequest: duration override changes the end', () => {
 });
 
 test('validateRequest: missing fields are listed', () => {
-  const v = validateRequest({ client_name: 'Іваненко', procedure: 'масаж', date: '2026-12-08' }, PROCS, NOW);
+  const v = validateRequest({ time: '15:00' }, PROCS, NOW);
   assert.equal(v.ok, false);
-  assert.deepEqual(v.missing, ['час']);
+  assert.deepEqual(v.missing, ['клієнт', 'процедура', 'дата']);
+});
+
+test('validateRequest: without a time the date is optional too', () => {
+  for (const extra of [{ date: '2026-12-08' }, {}]) {
+    const v = validateRequest({ client_name: 'Іваненко', procedure: 'масаж', ...extra }, PROCS, NOW);
+    assert.deepEqual([v.ok, v.missing, v.start, v.end, v.duration], [true, [], '', '', 60]);
+  }
+});
+
+test('validateRequest: search with a past day, today, and bad bounds', () => {
+  const search = { client_name: 'Іваненко', procedure: 'масаж' };
+  assert.equal(validateRequest({ ...search, date: '2026-11-30' }, PROCS, NOW).errors[0].code, 'past');
+  assert.equal(validateRequest({ ...search, date: '2026-12-01' }, PROCS, NOW).ok, true);
+  assert.equal(validateRequest({ ...search, after_time: '16' }, PROCS, NOW).errors[0].code, 'bad-time');
+  assert.equal(validateRequest({ ...search, before_time: '25:00' }, PROCS, NOW).errors[0].code, 'bad-time');
+  assert.equal(validateRequest({ ...full, after_time: 'abc' }, PROCS, NOW).ok, true);
 });
 
 test('validateRequest: unknown and inactive procedures', () => {
@@ -255,4 +271,110 @@ test('a row written by toAppointmentRow is read back by readAppointments', () =>
   const { appointments, problems } = readAppointments([written], MON);
   assert.deepEqual(problems, []);
   assert.equal(appointments[0].id, 5);
+});
+
+// ---- findSlots ----
+
+/** Search a massage for Іваненко; `o` overrides the request. Monday: Коваль 09-18, Бондар 12-20. */
+function slots(o = {}, { rows = [], now = NOW, data = makeData() } = {}) {
+  return findSlots(data, { client: IVAN1, procedure: 'Масаж', duration: 60, date: MON, ...o }, checkAppointment, rows, now);
+}
+const starts = (r) => r.slots.map((x) => x.start);
+
+test('findSlots: slots do not overlap and carry the first doctor and room', () => {
+  const r = slots({ doctor: 'Коваль', before: '12:00' });
+  assert.deepEqual(starts(r), ['09:00', '10:00', '11:00']);
+  assert.deepEqual(r.slots[0], { date: MON, start: '09:00', end: '10:00', doctor: 'Коваль', room: 'Кабінет 1' });
+});
+
+test('findSlots: starts are on half hours, and a busy doctor frees up when the appointment ends', () => {
+  const r = slots({ doctor: 'Коваль', before: '12:00' }, { rows: [row({ 'Початок': '09:00', 'Кінець': '10:30' })] });
+  assert.deepEqual(starts(r), ['10:30']);
+});
+
+test('findSlots: nothing earlier than now', () => {
+  assert.equal(slots({ doctor: 'Коваль' }, { now: `${MON} 14:10` }).slots[0].start, '14:30');
+  assert.equal(slots({ doctor: 'Коваль' }, { now: `${MON} 14:00` }).slots[0].start, '14:00');
+});
+
+test('findSlots: a named doctor is never replaced', () => {
+  const r = slots({ doctor: 'коваль' });
+  assert.ok(r.slots.length > 0 && r.slots.every((x) => x.doctor === 'Коваль'));
+});
+
+test('findSlots: a named day that is full gives no slot of another day', () => {
+  const r = slots({ doctor: 'Коваль' }, { rows: [row({ 'Початок': '09:00', 'Кінець': '18:00' })] });
+  assert.deepEqual([r.slots, r.reasons, r.problems], [[], [], []]);
+});
+
+test('findSlots: without a day the nearest following days are offered, within 14 days', () => {
+  const full = [row({ 'Дата': '2026-12-07', 'Початок': '09:00', 'Кінець': '18:00' })];
+  const r = slots({ date: '', doctor: 'Коваль' }, { rows: full, now: `${MON} 08:00` });
+  assert.ok(r.slots[0].date > MON);
+  assert.equal(r.slots.length, 8);
+  const none = slots({ date: '', doctor: 'Коваль' }, { data: { ...makeData(), schedule: [] } });
+  assert.deepEqual([none.slots, none.reasons], [[], []]);
+});
+
+test('findSlots: the search covers today and the 13 days after it', () => {
+  const days = (n) => new Date(Date.UTC(2026, 11, 1 + n)).toISOString().slice(0, 10);
+  const busy = (n) => Array.from({ length: n }, (_, i) => row({ 'Номер': String(i + 1), 'Дата': days(i), 'Початок': '00:00', 'Кінець': '23:59' }));
+  const data = makeData();
+  data.schedule = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'].map((day) => ({ doctor: 'Коваль', day, start: '09:00', end: '18:00' }));
+  assert.equal(slots({ date: '', doctor: 'Коваль' }, { data, rows: busy(13) }).slots[0].date, days(13));
+  assert.deepEqual(slots({ date: '', doctor: 'Коваль' }, { data, rows: busy(14) }).slots, []);
+});
+
+test('findSlots: parts of the day are by the start of the appointment', () => {
+  const of = (dayPart) => starts(slots({ dayPart }));
+  assert.ok(of('morning').every((t) => t < '12:00') && of('morning').length > 0);
+  assert.ok(of('afternoon').every((t) => t >= '12:00' && t < '17:00') && of('afternoon').includes('12:00'));
+  assert.equal(of('evening')[0], '17:00');
+  assert.deepEqual(starts(slots({ dayPart: 'night' })), starts(slots()));
+});
+
+test('findSlots: "after" keeps a start at the bound, "before" keeps an end at the bound', () => {
+  assert.equal(starts(slots({ after: '16:00' }))[0], '16:00');
+  assert.deepEqual(starts(slots({ doctor: 'Коваль', after: '12:30', before: '14:00' })), ['12:30']);
+  assert.deepEqual(starts(slots({ doctor: 'Коваль', after: '13:00', before: '14:00' })), ['13:00']);
+  assert.deepEqual(starts(slots({ doctor: 'Коваль', after: '13:30', before: '14:00' })), []);
+});
+
+test('findSlots: part of the day and bounds apply together', () => {
+  assert.deepEqual(starts(slots({ dayPart: 'afternoon', after: '16:30' })), ['16:30']);
+});
+
+test('findSlots: at most eight, earliest first', () => {
+  const r = slots({ procedure: 'Консультація', duration: 30, doctor: 'Коваль' });
+  assert.deepEqual(starts(r), ['09:00', '09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30']);
+});
+
+test('findSlots: a slot never crosses midnight', () => {
+  assert.deepEqual(slots({ duration: 24 * 60 }).slots, []);
+});
+
+test('findSlots: causes of an empty result', () => {
+  assert.equal(slots({ doctor: 'Невідомий' }).reasons[0].code, 'doctor');
+  const noSkill = makeData();
+  noSkill.skills = noSkill.skills.filter((x) => x.procedure !== 'Масаж');
+  assert.equal(slots({}, { data: noSkill }).reasons[0].code, 'skill');
+  assert.equal(slots({ doctor: 'Коваль', date: '2026-12-06' }).reasons[0].code, 'schedule');
+  const unskilled = slots({ doctor: 'Шевчук', date: '' });
+  assert.deepEqual([unskilled.slots, unskilled.reasons[0].message], [[], 'Помилка: лікар не виконує цю процедуру']);
+});
+
+test('findSlots: an unreadable row of an examined day stops the search', () => {
+  const broken = row({ 'Початок': 'зранку' });
+  const r = slots({}, { rows: [broken] });
+  assert.deepEqual([r.slots, r.date, r.problems[0].row], [[], MON, 2]);
+  // Today (2026-12-01) is full, so the search has to go on to the day with the broken row.
+  const todayFull = row({ 'Дата': '2026-12-01', 'Початок': '09:00', 'Кінець': '18:00' });
+  const open = slots({ date: '', doctor: 'Коваль' }, { rows: [todayFull, row({ 'Дата': '2026-12-02', 'Початок': 'зранку' })] });
+  assert.deepEqual([open.slots, open.date], [[], '2026-12-02']);
+});
+
+test('findSlots: a broken row of a day that is not examined does not matter', () => {
+  const later = row({ 'Дата': '2026-12-14', 'Початок': 'зранку' });
+  assert.equal(slots({ date: '', doctor: 'Коваль' }, { rows: [later] }).slots.length, 8);
+  assert.equal(slots({}, { rows: [later] }).problems.length, 0);
 });

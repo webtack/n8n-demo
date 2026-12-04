@@ -2,17 +2,17 @@
 
 A short presentation of the project with an example and a diagram is in the [root README](../README.md); this page is the entry point of the documentation.
 
-Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool for the clinic administrator, not a self-booking service for clients: the administrator writes to a Telegram bot who to book, for which procedure and when, the bot offers a doctor and a room that are available, and only after the administrator confirms with a button is the appointment written.
+Booking automation for a clinic, built with [n8n](https://n8n.io). It is a tool for the clinic administrator, not a self-booking service for clients: the administrator writes to a Telegram bot who to book and for which procedure, optionally when, the bot offers a doctor and a room that are available (and a free time if none was given), and only after the administrator confirms with a button is the appointment written.
 
 ## What it does
 
 1. Only people on the administrator list can use the bot.
 2. The administrator writes in free text, for example `Запиши Петренко на масаж 2026-12-07 о 15:00`. A language model only turns the message into fields.
 3. Plain code checks the doctor, the room and the time against the reference data and the appointments already booked. The language model does not decide availability.
-4. The bot shows the booking, or up to 3 options as buttons, or says why it is not possible.
+4. The bot shows the booking, or up to 3 options as buttons, or says why it is not possible. Without a time, for example `Запиши Петренко на масаж у четвер`, it offers up to 8 free slots.
 5. After **Так** it checks the slot again, then writes the appointment and a log entry to Google Sheets.
 
-The bot books at a time the administrator gives. It does not search for free slots, reschedule, cancel or create clients.
+The bot does not reschedule, cancel or create clients.
 
 Reference data (clients, doctors, rooms, procedures and the rest) lives in n8n Data Tables, which are its source of truth. Appointments and the log live in Google Sheets, which administrators can read and correct by hand. All data used so far is fictional, in a test spreadsheet.
 

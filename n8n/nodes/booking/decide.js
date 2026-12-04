@@ -333,12 +333,12 @@ return { checkAppointment }; })();
 // ---- book-appointment.js (bundled by sync-code-nodes.js; edit the module, not this copy) ----
 const { handleEvent } = (() => { const module = undefined;
 /**
- * Booking logic for the clinic booking bot ("book at a given time").
+ * Booking logic for the clinic booking bot: book at a given time, or search for free time first.
  *
  * Pure functions without dependencies and without I/O, so the same file can be pasted into an
  * n8n Code node and run locally with `node --test n8n/`. The language model only extracts the
  * fields of a request; everything here is deterministic. Behaviour: openspec capabilities
- * `appointment-booking` and `appointment-sheet` (change `book-at-given-time`).
+ * `appointment-booking`, `appointment-sheet` and `free-slot-search`.
  *
  * The appointment check itself is not imported: `buildOptions` receives it as a parameter
  * (`checkAppointment` from check-appointment.js), which keeps this file self-contained for n8n.
@@ -351,6 +351,20 @@ const STATUS_CANCELLED = 'Скасовано';
 const MAX_OPTIONS = 3;
 /** Code of the check's "procedure is not done in this room" refusal. */
 const ROOM_NOT_ALLOWED = 'room-not-allowed';
+/** Largest number of free slots offered: the longest button list the workflow can render. */
+const MAX_SLOTS = 8;
+/** Days searched when the request names none: today and the 13 days after it. */
+const SEARCH_DAYS = 14;
+/** Step between the start times that are tried, in minutes. */
+const SLOT_STEP = 30;
+/** Parts of the day by the start of the appointment (`from` inclusive, `to` exclusive, minutes). */
+const DAY_PARTS = [
+  { key: 'morning', label: 'Зранку', from: 0, to: 12 * 60 },
+  { key: 'afternoon', label: 'Після обіду', from: 12 * 60, to: 17 * 60 },
+  { key: 'evening', label: 'Ввечері', from: 17 * 60, to: 24 * 60 },
+];
+/** Weekday labels of the working-hours data, Sunday first. */
+const WEEKDAYS = ['Нд', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
 /** Column headers of the sheet "Записи", in order. Rows read from the sheet are keyed by them. */
 const COLUMNS = ['Номер', 'Дата', 'Початок', 'Кінець', 'Лікар', 'Кабінет', 'Клієнт', 'Процедура', 'Ціна', 'Статус', 'Створив', 'Створено'];
 
@@ -386,6 +400,18 @@ function toTime(total) {
   return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
 }
 
+/** "YYYY-MM-DD" to the weekday label of the working-hours data. */
+function weekday(date) {
+  return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+}
+
+/** The date `days` days after `date` (YYYY-MM-DD). */
+function addDays(date, days) {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
 /**
  * Find the active clients that match the name in a request.
  *
@@ -417,20 +443,28 @@ function matchClients(labels, lastName, firstName) {
 /**
  * Validate a parsed request before any lookup.
  *
- * @param {object} request Fields extracted from the message: `client_name`, `procedure`, `date` (YYYY-MM-DD),
- *   `time` (HH:MM); optional `client_first_name`, `doctor`, `duration_min`.
+ * A request without `time` is a search for free time: then the date is optional too.
+ *
+ * @param {object} request Fields extracted from the message: `client_name`, `procedure`; optional
+ *   `date` (YYYY-MM-DD), `time` (HH:MM), `client_first_name`, `doctor`, `duration_min` and, for a search,
+ *   `after_time` and `before_time` (HH:MM), which are ignored when `time` is given.
  * @param {{name: string, duration_min: number, price: number, active: boolean}[]} procedures Rows of the
  *   `procedures` table.
  * @param {string} now Current local date and time as `YYYY-MM-DD HH:MM`.
  * @returns {{ok: boolean, missing: string[], errors: {code: string, message: string}[],
  *   procedure: object|null, start: string, end: string, duration: number}}
- *   `missing` names absent fields in Ukrainian ("клієнт", "процедура", "дата", "час"); `errors` holds
- *   codes `unknown-procedure`, `bad-date`, `bad-time`, `past`, `bad-duration`, `after-midnight`.
- *   `procedure` is the matched active procedure row; `end` is start plus the duration.
+ *   `missing` names absent fields in Ukrainian ("клієнт", "процедура", and "дата" when a time is given
+ *   without it); `errors` holds codes `unknown-procedure`, `bad-date`, `bad-time` (also for a bound),
+ *   `past` (a past time, or a past day of a search), `bad-duration`, `after-midnight`.
+ *   `procedure` is the matched active procedure row; `end` is start plus the duration; `start` and `end`
+ *   are empty for a search.
  * @example
  * validateRequest({ client_name: 'Іваненко', procedure: 'масаж', date: '2026-12-08', time: '15:00' },
  *   [{ name: 'Масаж', duration_min: 60, price: 800, active: true }], '2026-12-07 10:00');
  * // { ok: true, start: '15:00', end: '16:00', duration: 60, procedure: {name: 'Масаж', ...}, ... }
+ * validateRequest({ client_name: 'Іваненко', procedure: 'масаж' },
+ *   [{ name: 'Масаж', duration_min: 60, price: 800, active: true }], '2026-12-07 10:00');
+ * // { ok: true, start: '', end: '', duration: 60, ... }: free time is searched
  */
 function validateRequest(request, procedures, now) {
   const r = request || {};
@@ -438,8 +472,8 @@ function validateRequest(request, procedures, now) {
   const errors = [];
   if (text(r.client_name) === '') missing.push('клієнт');
   if (text(r.procedure) === '') missing.push('процедура');
-  if (text(r.date) === '') missing.push('дата');
-  if (text(r.time) === '') missing.push('час');
+  const searching = text(r.time) === '';
+  if (!searching && text(r.date) === '') missing.push('дата');
 
   const procedure = text(r.procedure) === ''
     ? null
@@ -450,9 +484,9 @@ function validateRequest(request, procedures, now) {
   if (text(r.date) !== '' && !isDate(text(r.date))) {
     errors.push({ code: 'bad-date', message: `Некоректна дата «${text(r.date)}»` });
   }
-  if (text(r.time) !== '' && !TIME_RE.test(text(r.time))) {
-    errors.push({ code: 'bad-time', message: `Некоректний час «${text(r.time)}»` });
-  }
+  (searching ? [r.after_time, r.before_time] : [r.time]).map(text).forEach((value) => {
+    if (value !== '' && !TIME_RE.test(value)) errors.push({ code: 'bad-time', message: `Некоректний час «${value}»` });
+  });
 
   const hasDuration = text(r.duration_min) !== '';
   const duration = hasDuration ? Number(r.duration_min) : (procedure ? Number(procedure.duration_min) : 0);
@@ -471,11 +505,32 @@ function validateRequest(request, procedures, now) {
     }
   }
 
-  if (isDate(text(r.date)) && TIME_RE.test(start) && now && `${text(r.date)} ${start}` < now) {
+  const pastDay = searching && now && text(r.date) < now.slice(0, 10);
+  const pastTime = TIME_RE.test(start) && now && `${text(r.date)} ${start}` < now;
+  if (isDate(text(r.date)) && (pastDay || pastTime)) {
     errors.push({ code: 'past', message: 'Цей час уже минув' });
   }
 
   return { ok: missing.length === 0 && errors.length === 0, missing, errors, procedure, start, end, duration };
+}
+
+/**
+ * The doctors tried for a request: the named one (never replaced), or every active doctor who performs
+ * the procedure. `reason` says why there is none.
+ */
+function candidateDoctors(data, request) {
+  const doctors = data.doctors.map((d, index) => ({ ...d, index })).filter((d) => d.active);
+  const named = text(request.doctor) !== '';
+  const candidates = named
+    ? doctors.filter((d) => norm(d.name) === norm(request.doctor))
+    : doctors.filter((d) => data.skills.some((s) => s.doctor === d.name && s.procedure === request.procedure));
+  if (candidates.length > 0) return { candidates, reason: null };
+  return {
+    candidates,
+    reason: named
+      ? { code: 'doctor', message: `Помилка: лікаря «${text(request.doctor)}» немає в списку або він неактивний` }
+      : { code: 'skill', message: 'Помилка: жоден лікар не виконує цю процедуру' },
+  };
 }
 
 /**
@@ -507,19 +562,8 @@ function buildOptions(data, request, check) {
     if (!reasons.some((x) => x.message === reason.message)) reasons.push(reason);
   };
 
-  const doctors = data.doctors.map((d, index) => ({ ...d, index })).filter((d) => d.active);
-  let candidates;
-  if (text(request.doctor) !== '') {
-    candidates = doctors.filter((d) => norm(d.name) === norm(request.doctor));
-    if (candidates.length === 0) {
-      return { options: [], reasons: [{ code: 'doctor', message: `Помилка: лікаря «${text(request.doctor)}» немає в списку або він неактивний` }] };
-    }
-  } else {
-    candidates = doctors.filter((d) => data.skills.some((s) => s.doctor === d.name && s.procedure === request.procedure));
-    if (candidates.length === 0) {
-      return { options: [], reasons: [{ code: 'skill', message: 'Помилка: жоден лікар не виконує цю процедуру' }] };
-    }
-  }
+  const { candidates, reason } = candidateDoctors(data, request);
+  if (reason) return { options: [], reasons: [reason] };
 
   const rooms = data.rooms.map((r, index) => ({ ...r, index })).filter((r) => r.active);
   const load = (doctor) => data.appointments
@@ -662,9 +706,89 @@ function toAppointmentRow(a) {
   };
 }
 
+/**
+ * Find free slots for a procedure. A slot is a start on a half hour, not earlier than `now`, for which
+ * `buildOptions` accepts at least one doctor and room; it carries the first accepted pair. Slots of a day do
+ * not overlap (earliest first, the next one starts no earlier than the previous one ends), and at most 8 are
+ * returned. The named day is searched alone, otherwise today and the 13 days after it.
+ *
+ * @param {object} data Reference data (shape: check-appointment.js); `appointments` is taken from `rows`.
+ * @param {{client: string, procedure: string, duration: number, date?: string, doctor?: string,
+ *   dayPart?: string, after?: string, before?: string}} request `duration` in minutes; `dayPart` is `morning`
+ *   (start before 12:00), `afternoon` (12:00 up to 17:00) or `evening` (from 17:00), any other value is
+ *   ignored; `after` keeps slots that start at it or later, `before` slots that end no later than it.
+ * @param {function(object, object): {ok: boolean, reasons: object[]}} check The appointment check.
+ * @param {object[]} rows Rows of the sheet "Записи".
+ * @param {string} now Current local date and time as `YYYY-MM-DD HH:MM`.
+ * @returns {{slots: {date: string, start: string, end: string, doctor: string, room: string}[],
+ *   reasons: {code: string, message: string}[], date: string,
+ *   problems: {row: number, message: string}[]}} `reasons` explains an empty result when no doctor can be
+ *   tried, the named doctor does not perform the procedure, or none of the tried doctors works on the named day. A non-empty `problems` (unreadable rows of the day
+ *   `date`) stops the search and leaves `slots` empty.
+ * @example
+ * findSlots(data, { client, procedure: 'Масаж', duration: 60, date: '2026-12-07', after: '16:00' },
+ *   checkAppointment, [], '2026-12-01 10:00').slots;
+ * // [{date: '2026-12-07', start: '16:00', end: '17:00', doctor: 'Коваль', room: 'Кабінет 1'}, ...]
+ */
+function findSlots(data, request, check, rows, now) {
+  const result = (slots, reasons = [], problems = [], date = '') => ({ slots, reasons, problems, date });
+  const { candidates, reason } = candidateDoctors(data, request);
+  if (reason) return result([], [reason]);
 
-/** Callback data of the buttons: `cl:<draft>:<n>` client, `op:<draft>:<n>` option, `yes:<draft>`, `no:<draft>`. */
-const CALLBACK_RE = /^(cl|op|yes|no):(\d+)(?::(\d+))?$/;
+  // Only a named doctor can lack the skill: the others are picked by it.
+  if (!candidates.some((d) => data.skills.some((s) => s.doctor === d.name && s.procedure === request.procedure))) {
+    return result([], [{ code: 'skill', message: 'Помилка: лікар не виконує цю процедуру' }]);
+  }
+
+  const named = text(request.date);
+  const today = now.slice(0, 10);
+  const days = named !== '' ? [named] : Array.from({ length: SEARCH_DAYS }, (_, n) => addDays(today, n));
+  const part = DAY_PARTS.find((x) => x.key === request.dayPart);
+  const after = text(request.after) === '' ? 0 : toMinutes(request.after);
+  const before = text(request.before) === '' ? 24 * 60 - 1 : toMinutes(request.before);
+
+  const slots = [];
+  for (const date of days) {
+    if (slots.length >= MAX_SLOTS) break;
+    const starts = [];
+    for (let from = 0; from < 24 * 60; from += SLOT_STEP) {
+      const to = from + request.duration;
+      if (`${date} ${toTime(from)}` < now || from < after || to > before) continue;
+      if (part && (from < part.from || from >= part.to)) continue;
+      starts.push(from);
+    }
+    if (starts.length === 0) continue;
+
+    const read = readAppointments(rows, date);
+    if (read.problems.length > 0) return result([], [], read.problems, date);
+    const day = { ...data, appointments: read.appointments };
+    let freeFrom = 0;
+    for (const from of starts) {
+      if (from < freeFrom || slots.length >= MAX_SLOTS) continue;
+      const start = toTime(from);
+      const end = toTime(from + request.duration);
+      const [pair] = buildOptions(day, {
+        client: request.client, procedure: request.procedure, doctor: request.doctor, date, start, end,
+      }, check).options;
+      if (!pair) continue;
+      slots.push({ date, start, end, ...pair });
+      freeFrom = from + request.duration;
+    }
+  }
+
+  const works = (d) => data.schedule.some((w) => w.doctor === d.name && w.day === weekday(named));
+  if (slots.length === 0 && named !== '' && !candidates.some(works)) {
+    return result([], [{ code: 'schedule', message: 'Помилка: поза графіком роботи лікаря' }]);
+  }
+  return result(slots);
+}
+
+
+/**
+ * Callback data of the buttons: `cl:<draft>:<n>` client, `pd:<draft>:<n>` part of the day,
+ * `op:<draft>:<n>` option or free slot, `yes:<draft>`, `no:<draft>`.
+ */
+const CALLBACK_RE = /^(cl|pd|op|yes|no):(\d+)(?::(\d+))?$/;
 /** Largest number of client buttons shown for namesakes. */
 const MAX_CLIENT_BUTTONS = 8;
 
@@ -679,15 +803,17 @@ function describe(p) {
   if (p.client) lines.push(`Клієнт: ${p.client}`);
   lines.push(`Процедура: ${p.request.procedure}`);
   if (p.chosen) lines.push(`Лікар: ${p.chosen.doctor}, ${p.chosen.room}`);
-  lines.push(`Дата: ${p.request.date}, ${p.request.start}-${p.request.end}`);
+  // A search has no time yet, and may have no day either.
+  if (p.request.start) lines.push(`Дата: ${p.request.date}, ${p.request.start}-${p.request.end}`);
+  else if (p.request.date) lines.push(`Дата: ${p.request.date}`);
   lines.push(`Ціна: ${p.request.price} грн`);
   return lines.join('\n');
 }
 
 /** One-line description stored in the draft's `text` column. */
 function oneLine(p) {
-  return [p.client, p.request.procedure, `${p.request.date} ${p.request.start}`, p.chosen && p.chosen.doctor]
-    .filter(Boolean).join(', ');
+  const when = [p.request.date, p.request.start].filter(Boolean).join(' ');
+  return [p.client, p.request.procedure, when, p.chosen && p.chosen.doctor].filter(Boolean).join(', ');
 }
 
 /** Draft instruction for the workflow: create or update a row of `drafts`. */
@@ -700,11 +826,80 @@ function reasonsText(reasons) {
   return reasons.map((r) => r.message).join('\n');
 }
 
+/** The confirmation step: store the draft and ask "Так" / "Ні". `p` has `client`, `request` and `chosen`. */
+function confirmStep(ctx, p, draft) {
+  const next = { ...p, stage: 'confirm' };
+  return {
+    draft: draftOp(draft.op, draft.id, 'pending', next),
+    reply: say(ctx.chatId, `Підтвердити запис?\n${describe(next)}`, [[{ text: 'Так', data: 'yes:{id}' }, { text: 'Ні', data: 'no:{id}' }]]),
+  };
+}
+
+/** Take a picked option; a free slot also brings its date and time into the request. */
+function choose(p, option) {
+  const { date, start, end, doctor, room } = option;
+  return { ...p, request: start ? { ...p.request, date, start, end } : p.request, chosen: { doctor, room } };
+}
+
+/** "Пн 07.12" for a slot button. */
+function dayLabel(date) {
+  const [, month, day] = date.split('-');
+  return `${weekday(date)} ${day}.${month}`;
+}
+
 /**
- * Continue a request once the client is known: build the options and decide the next step.
- * `draft` is {op, id} for the draft row to write when a choice or confirmation is needed.
+ * Search free time for a request without a start time and decide the next step: ask for the part of the day
+ * (stage `period`), offer the slots (stage `option`), confirm the only one, or say that nothing is free.
+ * With no part of the day and no bound in the request, each part is searched to know which have free time.
+ */
+function searchStep(ctx, check, p, draft) {
+  const r = p.request;
+  const search = (dayPart) => findSlots(ctx.data, {
+    client: p.client, procedure: r.procedure, duration: r.duration, date: r.date, doctor: r.doctor,
+    dayPart, after: r.after, before: r.before,
+  }, check, ctx.rows, ctx.now);
+
+  const hinted = DAY_PARTS.some((x) => x.key === r.dayPart) || Boolean(r.after) || Boolean(r.before);
+  const results = hinted ? [search(r.dayPart)] : DAY_PARTS.map((x) => ({ ...search(x.key), part: x.key }));
+  const broken = results.find((x) => x.problems.length > 0);
+  if (broken) {
+    return { draft: null, reply: say(ctx.chatId, `Не можу шукати вільний час на ${broken.date}: ${broken.problems.map((x) => x.message).join('; ')}`) };
+  }
+  const free = results.filter((x) => x.slots.length > 0);
+  if (free.length === 0) {
+    const cause = results[0].reasons.length > 0 ? `\n${reasonsText(results[0].reasons)}` : '';
+    return {
+      draft: draft.op === 'update' ? draftOp('update', draft.id, 'cancelled', p) : null,
+      reply: say(ctx.chatId, `Вільного часу немає.\n${describe(p)}${cause}`),
+    };
+  }
+  if (free.length > 1) {
+    const next = { ...p, stage: 'period', parts: free.map((x) => x.part) };
+    return {
+      draft: draftOp(draft.op, draft.id, 'pending', next),
+      reply: say(ctx.chatId, `Коли зручно?\n${describe(next)}`,
+        next.parts.map((key, n) => [{ text: DAY_PARTS.find((x) => x.key === key).label, data: `pd:{id}:${n}` }])),
+    };
+  }
+  const { slots } = free[0];
+  if (slots.length === 1) return confirmStep(ctx, choose({ ...p, options: slots }, slots[0]), draft);
+  const next = { ...p, stage: 'option', options: slots };
+  return {
+    draft: draftOp(draft.op, draft.id, 'pending', next),
+    reply: say(ctx.chatId, `Оберіть час:\n${describe(next)}`, slots.map((s, n) => [{
+      text: `${r.date ? '' : `${dayLabel(s.date)} `}${s.start} · ${s.doctor}, ${s.room}`,
+      data: `op:{id}:${n}`,
+    }])),
+  };
+}
+
+/**
+ * Continue a request once the client is known: search free time when there is no start time, otherwise build
+ * the options and decide the next step. `draft` is {op, id} for the draft row to write when a choice or
+ * confirmation is needed.
  */
 function afterClient(ctx, check, data, p, draft) {
+  if (!p.request.start) return searchStep(ctx, check, p, draft);
   const found = buildOptions(data, {
     client: p.client, procedure: p.request.procedure, date: p.request.date,
     start: p.request.start, end: p.request.end, doctor: p.request.doctor,
@@ -716,14 +911,7 @@ function afterClient(ctx, check, data, p, draft) {
     };
   }
   const next = { ...p, options: found.options };
-  if (found.options.length === 1) {
-    next.stage = 'confirm';
-    next.chosen = found.options[0];
-    return {
-      draft: draftOp(draft.op, draft.id, 'pending', next),
-      reply: say(ctx.chatId, `Підтвердити запис?\n${describe(next)}`, [[{ text: 'Так', data: 'yes:{id}' }, { text: 'Ні', data: 'no:{id}' }]]),
-    };
-  }
+  if (found.options.length === 1) return confirmStep(ctx, choose(next, found.options[0]), draft);
   next.stage = 'option';
   return {
     draft: draftOp(draft.op, draft.id, 'pending', next),
@@ -744,7 +932,9 @@ function onText(ctx, check) {
   if (!v.ok) {
     return { draft: null, reply: say(ctx.chatId, v.errors.map((e) => e.message).join('\n')) };
   }
-  const read = readAppointments(ctx.rows, text(ex.date));
+  // A search reads the sheet itself, day by day.
+  const searching = v.start === '';
+  const read = searching ? { appointments: [], problems: [] } : readAppointments(ctx.rows, text(ex.date));
   if (read.problems.length > 0) {
     return { draft: null, reply: say(ctx.chatId, `Не можу записати на ${text(ex.date)}: ${read.problems.map((x) => x.message).join('; ')}`) };
   }
@@ -757,6 +947,11 @@ function onText(ctx, check) {
     stage: 'client',
     request: { procedure: v.procedure.name, date: text(ex.date), start: v.start, end: v.end, price: v.procedure.price, doctor: text(ex.doctor) },
   };
+  if (searching) {
+    Object.assign(p.request, {
+      duration: v.duration, dayPart: norm(ex.day_part), after: text(ex.after_time), before: text(ex.before_time),
+    });
+  }
   if (matches.length > 1) {
     p.clients = matches.slice(0, MAX_CLIENT_BUTTONS).map((m) => m.label);
     return {
@@ -787,28 +982,31 @@ function onCallback(ctx, check) {
   if (action === 'no') {
     return { draft: draftOp('update', id, 'cancelled', p), reply: say(ctx.chatId, `Запис скасовано: ${oneLine(p)}`) };
   }
-  const stageOf = { cl: 'client', op: 'option', yes: 'confirm' };
-  if (p.stage !== stageOf[action]) return { draft: null, reply: say(ctx.chatId, 'Ця кнопка вже не актуальна') };
+  const stale = { draft: null, reply: say(ctx.chatId, 'Ця кнопка вже не актуальна') };
+  const stageOf = { cl: 'client', pd: 'period', op: 'option', yes: 'confirm' };
+  if (p.stage !== stageOf[action]) return stale;
+  const index = Number(indexText);
+  const listOf = { cl: p.clients, pd: p.parts, op: p.options };
+  const picked = action === 'yes' ? null : (listOf[action] || [])[index];
+  if (action !== 'yes' && !picked) return stale;
+
+  // The part of the day is searched again, from the rows as they are now.
+  if (action === 'pd') {
+    return searchStep(ctx, check, { ...p, request: { ...p.request, dayPart: picked } }, { op: 'update', id });
+  }
+  if (action === 'cl') p = { ...p, client: picked };
+  if (action === 'op') p = choose(p, picked);
+  // Without a start time there is no single day to read yet: the search reads the rows itself.
+  if (!p.request.start) return searchStep(ctx, check, p, { op: 'update', id });
 
   const read = readAppointments(ctx.rows, p.request.date);
   if (read.problems.length > 0) {
     return { draft: null, reply: say(ctx.chatId, `Не можу записати на ${p.request.date}: ${read.problems.map((x) => x.message).join('; ')}`) };
   }
   const data = { ...ctx.data, appointments: read.appointments };
-  const index = Number(indexText);
 
-  if (action === 'cl') {
-    if (!p.clients || !p.clients[index]) return { draft: null, reply: say(ctx.chatId, 'Ця кнопка вже не актуальна') };
-    return afterClient(ctx, check, data, { ...p, client: p.clients[index] }, { op: 'update', id });
-  }
-  if (action === 'op') {
-    if (!p.options || !p.options[index]) return { draft: null, reply: say(ctx.chatId, 'Ця кнопка вже не актуальна') };
-    const next = { ...p, stage: 'confirm', chosen: p.options[index] };
-    return {
-      draft: draftOp('update', id, 'pending', next),
-      reply: say(ctx.chatId, `Підтвердити запис?\n${describe(next)}`, [[{ text: 'Так', data: 'yes:{id}' }, { text: 'Ні', data: 'no:{id}' }]]),
-    };
-  }
+  if (action === 'cl') return afterClient(ctx, check, data, p, { op: 'update', id });
+  if (action === 'op') return confirmStep(ctx, p, { op: 'update', id });
 
   const admin = (ctx.admins || []).find((a) => String(a.telegram_id) === String(ctx.fromId));
   const creator = admin ? admin.name : String(ctx.fromId);
@@ -849,6 +1047,8 @@ function onCallback(ctx, check) {
  * const out = handleEvent({ chatId: 1, fromId: 2, extracted: { client_name: 'Петренко', procedure: 'Масаж',
  *   date: '2026-12-08', time: '15:00' }, data, procedures, rows: [], admins: [], now: '2026-12-01 10:00' }, checkAppointment);
  * // out.reply.text starts with "Оберіть варіант:" or "Підтвердити запис?"; nothing is written yet
+ * // Without `time` free time is searched: "Коли зручно?", "Оберіть час:", the confirmation or
+ * // "Вільного часу немає."
  */
 function handleEvent(ctx, check) {
   return ctx.callback !== undefined ? onCallback(ctx, check) : onText(ctx, check);
