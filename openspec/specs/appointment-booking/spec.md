@@ -7,15 +7,19 @@ Defines how an administrator books an appointment at a given time through the Te
 ## Requirements
 
 ### Requirement: Booking request
-The bot SHALL accept a free-text message from the administrator that names a client, a procedure, a date and a start time, and MAY name a doctor and a duration. The language model SHALL only extract these fields; every decision about validity and availability SHALL be made by deterministic checks against the reference data and the appointments. A request with a missing client, procedure, date or time SHALL get a reply that lists what is missing and SHALL NOT produce options or a draft. A procedure that is not in the procedure list SHALL be reported as unknown.
+The bot SHALL accept a free-text message from the administrator that names a client and a procedure, and MAY name a date, a start time, a doctor and a duration. A request without a start time SHALL be handled as a search for free time (capability `free-slot-search`). The language model SHALL only extract these fields; every decision about validity and availability SHALL be made by deterministic checks against the reference data and the appointments. A request with a missing client or procedure, or with a start time but no date, SHALL get a reply that lists what is missing and SHALL NOT produce options or a draft. A procedure that is not in the procedure list SHALL be reported as unknown.
 
 #### Scenario: Complete request
 - **WHEN** the administrator writes "Запиши Іваненка на масаж завтра о 15:00 до Коваля"
 - **THEN** the bot proceeds to match the client and look for options
 
 #### Scenario: Missing time
-- **WHEN** the message has no time
-- **THEN** the bot replies "Не вистачає: час" and offers nothing
+- **WHEN** the message names a client and a procedure but no time
+- **THEN** the bot searches for free time
+
+#### Scenario: Time without a date
+- **WHEN** the message has a start time but no date
+- **THEN** the bot replies "Не вистачає: дата" and offers nothing
 
 #### Scenario: Unknown procedure
 - **WHEN** the extracted procedure is not an active procedure
@@ -162,7 +166,7 @@ When a request fails after the progress message was shown, the bot SHALL replace
 - **THEN** no message is edited or sent and the failure is only in the n8n execution list, marked as failed
 
 ### Requirement: Help reply
-When an active administrator sends the command "/start" or "/help", the bot SHALL reply with one help message in Ukrainian that states what the bot does, which details a request needs (client, procedure, date, time), which are optional (doctor, duration), that nothing is written before "Так" is pressed, and at least one example request. The examples SHALL NOT contain a fixed calendar date. The bot SHALL NOT call the language model, create a draft or read or write appointment data for these commands. Any other text SHALL be treated as a booking request. The bot's command menu in Telegram SHALL list "/start" and "/help", each with a short Ukrainian description.
+When an active administrator sends the command "/start" or "/help", the bot SHALL reply with one help message in Ukrainian that states what the bot does, which details a request needs (client, procedure), which are optional (date, time, doctor, duration), that without a time the bot offers free time and that a time needs a date, that nothing is written before "Так" is pressed, and at least one example request. The examples SHALL NOT contain a fixed calendar date. The bot SHALL NOT call the language model, create a draft or read or write appointment data for these commands. Any other text SHALL be treated as a booking request. The bot's command menu in Telegram SHALL list "/start" and "/help", each with a short Ukrainian description.
 
 #### Scenario: Start command
 - **WHEN** an active administrator sends "/start"
