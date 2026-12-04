@@ -99,3 +99,7 @@ The workflow export refers to the ids of the author's n8n tables, spreadsheet an
 - Google Sheets gives no lock: two confirmations at the same moment can still both be written.
 - The message text, including the client's name, is sent to the language model provider. This needs a decision before real client data is used.
 - The model can misread a message. The confirmation shows the full date and time before anything is written.
+
+## License
+
+[MIT](LICENSE)
