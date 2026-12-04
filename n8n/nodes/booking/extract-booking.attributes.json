@@ -2,7 +2,7 @@
   "attributes": [
     {
       "name": "client_name",
-      "description": "Client surname (and first name if given). ALWAYS convert to the nominative case. Examples: \"Іваненка\" -> \"Іваненко\". Omit if absent."
+      "description": "Client surname only; a first name goes into client_first_name, never here. ALWAYS convert to the nominative case. Examples: \"Іваненка\" -> \"Іваненко\", \"Іваненка Івана\" -> \"Іваненко\". Omit if absent."
     },
     {
       "name": "client_first_name",

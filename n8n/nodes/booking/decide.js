@@ -417,7 +417,8 @@ function addDays(date, days) {
  *
  * @param {string[]} labels Client labels as built by buildReferenceData: `Last First · phone`
  *   (only active clients are in this list).
- * @param {string} lastName Surname from the message, in any letter case.
+ * @param {string} name Surname from the message, in any letter case. The language model sometimes returns
+ *   the first name here too ("Петренко Марія" or "Марія Петренко"); it then has to match the client.
  * @param {string} [firstName] First name from the message; when given, it narrows the match.
  * @returns {{label: string, lastName: string, firstName: string, phone: string}[]} Matches in list order;
  *   an empty array means "not found", several mean namesakes.
@@ -426,18 +427,27 @@ function addDays(date, days) {
  * // two matches (namesakes)
  * matchClients(['Іваненко Іван · +380 50 000 00 01', 'Іваненко Олена · +380 67 000 00 02'], 'Іваненко', 'Олена');
  * // one match: Іваненко Олена
+ * matchClients(['Іваненко Іван · +380 50 000 00 01', 'Іваненко Олена · +380 67 000 00 02'], 'Іваненко Олена');
+ * // the same one match
  */
-function matchClients(labels, lastName, firstName) {
-  const last = norm(lastName);
+function matchClients(labels, name, firstName) {
+  const words = norm(name).split(/\s+/).filter(Boolean);
   const first = norm(firstName);
-  if (last === '') return [];
+  if (words.length === 0) return [];
   return (labels || [])
     .map((label) => {
       const [name, ...phone] = String(label).split(' · ');
       const [l, ...f] = name.trim().split(/\s+/);
       return { label, lastName: l || '', firstName: f.join(' '), phone: phone.join(' · ') };
     })
-    .filter((c) => norm(c.lastName) === last && (first === '' || norm(c.firstName) === first));
+    .filter((c) => {
+      const at = words.indexOf(norm(c.lastName));
+      if (at === -1) return false;
+      // Whatever stands next to the surname has to be this client's first name.
+      const rest = words.filter((_, i) => i !== at).join(' ');
+      const given = norm(c.firstName);
+      return (rest === '' || rest === given) && (first === '' || first === given);
+    });
 }
 
 /**

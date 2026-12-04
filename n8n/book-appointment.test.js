@@ -50,6 +50,20 @@ test('matchClients: first name narrows the match', () => {
   assert.deepEqual(m.map((c) => c.firstName), ['Олена']);
 });
 
+test('matchClients: a first name returned together with the surname still matches', () => {
+  const labels = ['Іваненко Іван · +380 50 000 00 01', 'Іваненко Олена · +380 67 000 00 02'];
+  for (const [name, first] of [['Іваненко Олена', 'Олена'], ['Іваненко Олена'], ['Олена Іваненко', 'олена']]) {
+    assert.deepEqual(matchClients(labels, name, first).map((c) => c.firstName), ['Олена'], `${name} / ${first}`);
+  }
+});
+
+test('matchClients: an extra word that is not the first name gives no match', () => {
+  const labels = ['Іваненко Іван · +380 50 000 00 01'];
+  assert.deepEqual(matchClients(labels, 'Іваненко Олена'), []);
+  assert.deepEqual(matchClients(labels, 'Іваненко Іван', 'Олена'), []);
+  assert.deepEqual(matchClients(labels, 'Іван'), []);
+});
+
 test('matchClients: no match, and an inactive client is not offered', () => {
   assert.deepEqual(matchClients(makeData().clients, 'Невідомий'), []);
   const { data } = buildReferenceData({ clients: [{ last_name: 'Тестовий', first_name: 'Іван', phone: '1', active: false }] });

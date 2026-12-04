@@ -36,6 +36,7 @@ A button pressed by such a person changes neither the draft nor the message with
 | Name a procedure that is not in the `procedures` table | Replies `Процедуру «…» не знайдено` |
 | Ask for a time, or search a day, that is already past | Replies `Цей час уже минув` |
 | Name a client that is not in `clients` (or is inactive) | Replies `Клієнта «…» не знайдено. Бот не створює клієнтів: …`; no client is created |
+| Name a client's first name too, e.g. `Петренко Марію` | Only the client with that surname and first name matches, also when the language model returns both words as the surname |
 | Name a surname shared by several clients | Shows one button per client, labelled with name and phone; continues after you pick one |
 | Name a doctor | Only that doctor is tried. If that doctor cannot take the slot, the bot lists the reasons and never offers another doctor. The reason "процедура не виконується в цьому кабінеті" is shown only when no tried room allows the procedure |
 | Leave the doctor out | Every active doctor who performs the procedure is tried; options are ordered by the doctor's number of appointments that day (fewest first), then by doctor order, then room order |
@@ -445,4 +446,4 @@ Not run live: a fully booked day (covered by the unit tests; it replies like the
 |---|---|
 | `/help` after importing the workflow (285) | The reply read from the execution is the help text shown in "Examples"; the run ends at `Send help` |
 
-Not run live: a request with a client's first name (name matching is covered by the unit tests; the extractor's handling of a declined first name is not verified).
+A request with a client's first name (`Запиши Петренко Марію на масаж у четвер`) was run live on 2026-12-04: the model returned the surname alone in one run and `Петренко Марія` as the surname in another, which then got "not found". The matching now accepts both; After the fix and the narrower field description the same request ran to a pressed **Ні** (executions 292 to 294): the model returned the two names separately and the client was matched. The case where it still returns both words as the surname is covered by the unit tests only.
