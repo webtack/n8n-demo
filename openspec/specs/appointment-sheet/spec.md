@@ -22,11 +22,15 @@ The spreadsheet SHALL have a sheet "Записи" with one row per appointment a
 - **THEN** the next appointment gets number 13
 
 ### Requirement: Log sheet
-The spreadsheet SHALL have a sheet "Журнал" to which the bot appends one row per outcome of a confirmed booking attempt: time, administrator, action ("Створено" or "Відхилено"), appointment number when one exists, and a short description including the reasons for a refusal. The bot SHALL only append to it.
+The spreadsheet SHALL have a sheet "Журнал" to which the bot appends one row per outcome of a confirmed booking or cancellation attempt: time, administrator, action ("Створено", "Скасовано" or "Відхилено"), appointment number when one exists, and a short description including the reasons for a refusal. The bot SHALL only append to it.
 
 #### Scenario: Refusal is logged
 - **WHEN** the second check refuses a confirmed booking
 - **THEN** a row with the action "Відхилено" and the reasons is appended and "Записи" is unchanged
+
+#### Scenario: Cancellation is logged
+- **WHEN** a confirmed cancellation is written
+- **THEN** a row with the action "Скасовано" and the appointment number is appended
 
 ### Requirement: Unreadable rows are not ignored
 A row of "Записи" that cannot be read (an unparsable date or time, an empty required cell) SHALL NOT be skipped silently. The bot SHALL refuse to write a booking while such rows exist for the requested date and SHALL tell the administrator which row is unreadable.

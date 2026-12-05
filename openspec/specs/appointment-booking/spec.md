@@ -7,7 +7,7 @@ Defines how an administrator books an appointment at a given time through the Te
 ## Requirements
 
 ### Requirement: Booking request
-The bot SHALL accept a free-text message from the administrator that names a client and a procedure, and MAY name a date, a start time, a doctor and a duration. A request without a start time SHALL be handled as a search for free time (capability `free-slot-search`). The language model SHALL only extract these fields; every decision about validity and availability SHALL be made by deterministic checks against the reference data and the appointments. A request with a missing client or procedure, or with a start time but no date, SHALL get a reply that lists what is missing and SHALL NOT produce options or a draft. A procedure that is not in the procedure list SHALL be reported as unknown.
+A message that asks to cancel an appointment SHALL be handled by the capability `appointment-cancellation` and not as a booking. Otherwise the bot SHALL accept a free-text message from the administrator that names a client and a procedure, and MAY name a date, a start time, a doctor and a duration. A request without a start time SHALL be handled as a search for free time (capability `free-slot-search`). The language model SHALL only extract these fields; every decision about validity and availability SHALL be made by deterministic checks against the reference data and the appointments. A request with a missing client or procedure, or with a start time but no date, SHALL get a reply that lists what is missing and SHALL NOT produce options or a draft. A procedure that is not in the procedure list SHALL be reported as unknown.
 
 #### Scenario: Complete request
 - **WHEN** the administrator writes "Запиши Іваненка на масаж завтра о 15:00 до Коваля"
@@ -28,6 +28,10 @@ The bot SHALL accept a free-text message from the administrator that names a cli
 #### Scenario: Time in the past
 - **WHEN** the requested date and time are already past
 - **THEN** the bot reports it and offers nothing
+
+#### Scenario: Cancellation is not a booking
+- **WHEN** the message asks to cancel an appointment
+- **THEN** no options for a new appointment are offered
 
 ### Requirement: Client matching
 The bot SHALL match the client among active clients by surname, and by first name when the message gives one. One match SHALL be used and shown in the confirmation with the full name and phone. Several matches SHALL be offered as buttons labelled with name and phone, and the flow SHALL continue only after the administrator picks one. No match SHALL end the flow with a reply that the client was not found; the bot SHALL NOT create a client.
@@ -166,7 +170,7 @@ When a request fails after the progress message was shown, the bot SHALL replace
 - **THEN** no message is edited or sent and the failure is only in the n8n execution list, marked as failed
 
 ### Requirement: Help reply
-When an active administrator sends the command "/start" or "/help", the bot SHALL reply with one help message in Ukrainian that states what the bot does, which details a request needs (client, procedure), which are optional (date, time, doctor, duration), that without a time the bot offers free time and that a time needs a date, that the free time can be narrowed to a part of the day (morning, afternoon, evening) or to after or before a time, that a first name tells namesakes apart, that a date can be written instead of a relative day, that nothing is written before "Так" is pressed, and at least one example request. The examples SHALL NOT contain a fixed calendar date. The bot SHALL NOT call the language model, create a draft or read or write appointment data for these commands. Any other text SHALL be treated as a booking request. The bot's command menu in Telegram SHALL list "/start" and "/help", each with a short Ukrainian description.
+When an active administrator sends the command "/start" or "/help", the bot SHALL reply with one help message in Ukrainian that states what the bot does, which details a request needs (client, procedure), which are optional (date, time, doctor, duration), that without a time the bot offers free time and that a time needs a date, that the free time can be narrowed to a part of the day (morning, afternoon, evening) or to after or before a time, that a first name tells namesakes apart, that a date can be written instead of a relative day, that an appointment can be cancelled by asking in a message (with an example), that nothing is written before "Так" is pressed, and at least one example request. The examples SHALL NOT contain a fixed calendar date. The bot SHALL NOT call the language model, create a draft or read or write appointment data for these commands. Any other text SHALL be treated as a booking or cancellation request. The bot's command menu in Telegram SHALL list "/start" and "/help", each with a short Ukrainian description.
 
 #### Scenario: Start command
 - **WHEN** an active administrator sends "/start"
@@ -191,3 +195,7 @@ When an active administrator sends the command "/start" or "/help", the bot SHAL
 #### Scenario: Text that only mentions a command
 - **WHEN** the administrator sends a booking request that contains "/help" after other words
 - **THEN** it is processed as a booking request
+
+#### Scenario: Cancelling is shown
+- **WHEN** an active administrator reads the help message
+- **THEN** it has an example of a cancellation request
