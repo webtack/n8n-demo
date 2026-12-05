@@ -1,10 +1,11 @@
 /**
- * Booking logic for the clinic booking bot: book at a given time, or search for free time first.
+ * Booking logic for the clinic booking bot: book at a given time, search for free time first, or cancel
+ * an appointment that has not started.
  *
  * Pure functions without dependencies and without I/O, so the same file can be pasted into an
  * n8n Code node and run locally with `node --test n8n/`. The language model only extracts the
  * fields of a request; everything here is deterministic. Behaviour: openspec capabilities
- * `appointment-booking`, `appointment-sheet` and `free-slot-search`.
+ * `appointment-booking`, `appointment-sheet`, `free-slot-search` and `appointment-cancellation`.
  *
  * The appointment check itself is not imported: `buildOptions` receives it as a parameter
  * (`checkAppointment` from check-appointment.js), which keeps this file self-contained for n8n.
@@ -283,6 +284,25 @@ function isBlankRow(row) {
   return COLUMNS.every((c) => text(row[c]) === '');
 }
 
+/** Names of the cells that make a sheet row unreadable; empty for a readable row. */
+function badCells(row) {
+  const bad = [];
+  if (!/^\d+$/.test(text(row['Номер']))) bad.push('номер');
+  if (!isDate(text(row['Дата']))) bad.push('дата');
+  if (!TIME_RE.test(text(row['Початок']))) bad.push('початок');
+  if (!TIME_RE.test(text(row['Кінець']))) bad.push('кінець');
+  ['Лікар', 'Кабінет', 'Клієнт', 'Процедура', 'Статус'].forEach((c) => {
+    if (text(row[c]) === '') bad.push(c.toLowerCase());
+  });
+  if (bad.length === 0 && toMinutes(text(row['Початок'])) >= toMinutes(text(row['Кінець']))) bad.push('початок/кінець');
+  return bad;
+}
+
+/** The report about an unreadable row. */
+function problem(row, bad) {
+  return { row, message: `Рядок ${row} аркуша «Записи» не читається (${bad.join(', ')})` };
+}
+
 /**
  * Turn the rows of the sheet "Записи" into the `appointments` list of the check.
  *
@@ -309,18 +329,10 @@ function readAppointments(rows, date) {
     if (status === STATUS_CANCELLED) return;
     const rowNumber = Number(row.row_number) || index + 2;
     const rowDate = text(row['Дата']);
-    const bad = [];
-    if (!/^\d+$/.test(text(row['Номер']))) bad.push('номер');
-    if (!isDate(rowDate)) bad.push('дата');
-    if (!TIME_RE.test(text(row['Початок']))) bad.push('початок');
-    if (!TIME_RE.test(text(row['Кінець']))) bad.push('кінець');
-    ['Лікар', 'Кабінет', 'Клієнт', 'Процедура', 'Статус'].forEach((c) => {
-      if (text(row[c]) === '') bad.push(c.toLowerCase());
-    });
-    if (bad.length === 0 && toMinutes(text(row['Початок'])) >= toMinutes(text(row['Кінець']))) bad.push('початок/кінець');
+    const bad = badCells(row);
     if (bad.length > 0) {
       if (!isDate(rowDate) || rowDate === date) {
-        problems.push({ row: rowNumber, message: `Рядок ${rowNumber} аркуша «Записи» не читається (${bad.join(', ')})` });
+        problems.push(problem(rowNumber, bad));
       }
       return;
     }
@@ -459,14 +471,63 @@ function findSlots(data, request, check, rows, now) {
   return result(slots);
 }
 
+/**
+ * The appointments of the sheet that a cancellation request can mean: not cancelled, not started before
+ * `now`, of a client whose label matches the name (matched against the labels in the sheet, so a client
+ * who was deactivated since is found too) and equal to every other detail the request names.
+ *
+ * An unreadable row that is not cancelled is reported instead of being skipped when it could be such an
+ * appointment: its date is today, later or unreadable, and its client cell matches the name or is empty.
+ *
+ * @param {object[]} rows Rows of the sheet "Записи", keyed by COLUMNS.
+ * @param {{client_name: string, client_first_name?: string, date?: string, time?: string, doctor?: string,
+ *   procedure?: string}} request Fields of the message; `time` is the start of the existing appointment.
+ * @param {string} now Current local date and time as `YYYY-MM-DD HH:MM`.
+ * @returns {{appointments: {number: number, client: string, procedure: string, doctor: string, room: string,
+ *   date: string, start: string, end: string, price: string}[], problems: {row: number, message: string}[]}}
+ *   `appointments` are ordered by date and start.
+ * @example
+ * findCancellable(rows, { client_name: 'Петренко', date: '2026-12-10' }, '2026-12-01 10:00').appointments;
+ * // [{ number: 12, client: 'Петренко Марія · +380 50 000 00 03', date: '2026-12-10', start: '15:00', ... }]
+ */
+function findCancellable(rows, request, now) {
+  const r = request || {};
+  const isClient = (label) => matchClients([label], r.client_name, r.client_first_name).length > 0;
+  const wanted = [['date', r.date], ['start', r.time], ['doctor', r.doctor], ['procedure', r.procedure]]
+    .filter(([, value]) => text(value) !== '');
+  const appointments = [];
+  const problems = [];
+  (rows || []).forEach((row, index) => {
+    if (isBlankRow(row) || text(row['Статус']) === STATUS_CANCELLED) return;
+    const client = text(row['Клієнт']);
+    const date = text(row['Дата']);
+    const bad = badCells(row);
+    if (bad.length > 0) {
+      if ((!isDate(date) || date >= now.slice(0, 10)) && (client === '' || isClient(client))) {
+        problems.push(problem(Number(row.row_number) || index + 2, bad));
+      }
+      return;
+    }
+    const a = {
+      number: Number(text(row['Номер'])), client, procedure: text(row['Процедура']), doctor: text(row['Лікар']),
+      room: text(row['Кабінет']), date, start: text(row['Початок']), end: text(row['Кінець']), price: text(row['Ціна']),
+    };
+    if (`${a.date} ${a.start}` < now || !isClient(client)) return;
+    if (wanted.every(([key, value]) => norm(a[key]) === norm(value))) appointments.push(a);
+  });
+  appointments.sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
+  return { appointments, problems };
+}
 
 /**
  * Callback data of the buttons: `cl:<draft>:<n>` client, `pd:<draft>:<n>` part of the day,
- * `op:<draft>:<n>` option or free slot, `yes:<draft>`, `no:<draft>`.
+ * `op:<draft>:<n>` option or free slot (or the appointment to cancel), `yes:<draft>`, `no:<draft>`.
  */
 const CALLBACK_RE = /^(cl|pd|op|yes|no):(\d+)(?::(\d+))?$/;
 /** Largest number of client buttons shown for namesakes. */
 const MAX_CLIENT_BUTTONS = 8;
+/** Largest number of appointments offered for cancelling. */
+const MAX_CANCEL_BUTTONS = 8;
 
 /** A reply to the administrator; `buttons` is a list of rows of {text, data}; `{id}` in `data` is the draft id. */
 function say(chatId, message, buttons) {
@@ -488,6 +549,7 @@ function describe(p) {
 
 /** One-line description stored in the draft's `text` column. */
 function oneLine(p) {
+  if (p.kind === 'cancel') return `Скасування: ${p.chosen ? appointmentLine(p.chosen) : p.client || p.request.client_name}`;
   const when = [p.request.date, p.request.start].filter(Boolean).join(' ');
   return [p.client, p.request.procedure, when, p.chosen && p.chosen.doctor].filter(Boolean).join(', ');
 }
@@ -596,14 +658,169 @@ function afterClient(ctx, check, data, p, draft) {
   };
 }
 
+/** "№12, <client>, Масаж, 2026-12-07 15:00, Коваль" for the draft and the log. */
+function appointmentLine(a) {
+  return `№${a.number}, ${a.client}, ${a.procedure}, ${a.date} ${a.start}, ${a.doctor}`;
+}
+
+/** Human-readable lines describing an existing appointment. */
+function describeAppointment(a) {
+  const lines = [`Запис №${a.number}`, `Клієнт: ${a.client}`, `Процедура: ${a.procedure}`,
+    `Лікар: ${a.doctor}, ${a.room}`, `Дата: ${a.date}, ${a.start}-${a.end}`];
+  if (a.price !== '') lines.push(`Ціна: ${a.price} грн`);
+  return lines.join('\n');
+}
+
+/** The "parsed so far" lines of a reply about an incomplete request. */
+function parsedText(ex) {
+  return [`Клієнт: ${text(ex.client_name) || '—'}`, `Процедура: ${text(ex.procedure) || '—'}`,
+    `Дата: ${text(ex.date) || '—'}`, `Час: ${text(ex.time) || '—'}`, `Лікар: ${text(ex.doctor) || '—'}`].join('\n');
+}
+
+/** Lines naming the unreadable rows, to be added to a reply; empty when there are none. */
+function problemLines(problems) {
+  return problems.map((x) => `\n${x.message}`).join('');
+}
+
+/** The confirmation step of a cancellation: store the snapshot of the appointment and ask "Так" / "Ні". */
+function cancelConfirmStep(ctx, p, appointment, draft, note = '') {
+  const next = { ...p, stage: 'confirm', chosen: appointment };
+  return {
+    draft: draftOp(draft.op, draft.id, 'pending', next),
+    reply: say(ctx.chatId, `Скасувати запис?\n${describeAppointment(appointment)}${note}`,
+      [[{ text: 'Так', data: 'yes:{id}' }, { text: 'Ні', data: 'no:{id}' }]]),
+  };
+}
+
+/**
+ * Look up the appointments of a cancellation and decide the next step: say that none was found, ask which
+ * client (stage `client`), which appointment (stage `option`), or confirm the only one. `p.client` is the
+ * client label once one was picked.
+ */
+function cancelStep(ctx, p, draft) {
+  const r = p.request;
+  const found = findCancellable(ctx.rows, r, ctx.now);
+  const appointments = p.client ? found.appointments.filter((a) => a.client === p.client) : found.appointments;
+  const note = problemLines(found.problems);
+
+  if (appointments.length === 0) {
+    const used = [['Клієнт', p.client || [r.client_name, r.client_first_name].map(text).filter(Boolean).join(' ')],
+      ['Дата', r.date], ['Час', r.time], ['Лікар', r.doctor], ['Процедура', r.procedure]]
+      .filter(([, value]) => text(value) !== '').map(([label, value]) => `${label}: ${text(value)}`);
+    return {
+      draft: draft.op === 'update' ? draftOp('update', draft.id, 'cancelled', p) : null,
+      reply: say(ctx.chatId, `Майбутніх записів не знайдено\n${used.join('\n')}${note}`),
+    };
+  }
+
+  const clients = [...new Set(appointments.map((a) => a.client))];
+  if (clients.length > 1) {
+    const next = { ...p, stage: 'client', clients: clients.slice(0, MAX_CLIENT_BUTTONS) };
+    return {
+      draft: draftOp(draft.op, draft.id, 'pending', next),
+      reply: say(ctx.chatId, `Знайдено кілька клієнтів «${text(r.client_name)}». Кого саме?${note}`,
+        next.clients.map((label, n) => [{ text: label, data: `cl:{id}:${n}` }])),
+    };
+  }
+
+  const one = { ...p, client: clients[0] };
+  if (appointments.length === 1) return cancelConfirmStep(ctx, one, appointments[0], draft, note);
+  const next = { ...one, stage: 'option', options: appointments.slice(0, MAX_CANCEL_BUTTONS) };
+  const more = appointments.length > MAX_CANCEL_BUTTONS
+    ? `\nПоказано лише найближчі ${MAX_CANCEL_BUTTONS}. Щоб побачити інші, назвіть день.` : '';
+  return {
+    draft: draftOp(draft.op, draft.id, 'pending', next),
+    reply: say(ctx.chatId, `Який запис скасувати?\nКлієнт: ${next.client}${more}${note}`, next.options.map((a, n) => [{
+      text: `${dayLabel(a.date)} ${a.start} · ${a.procedure}, ${a.doctor}`,
+      data: `op:{id}:${n}`,
+    }])),
+  };
+}
+
+/** A message that asks to cancel an appointment. Writes only a draft. */
+function onCancelText(ctx) {
+  const ex = ctx.extracted;
+  if (text(ex.client_name) === '') {
+    return { draft: null, reply: say(ctx.chatId, `Розібрано:\n${parsedText(ex)}\nНе вистачає: клієнт`) };
+  }
+  const errors = [];
+  if (text(ex.date) !== '' && !isDate(text(ex.date))) errors.push(`Некоректна дата «${text(ex.date)}»`);
+  if (text(ex.time) !== '' && !TIME_RE.test(text(ex.time))) errors.push(`Некоректний час «${text(ex.time)}»`);
+  if (errors.length > 0) return { draft: null, reply: say(ctx.chatId, errors.join('\n')) };
+
+  const request = {};
+  ['client_name', 'client_first_name', 'date', 'time', 'doctor', 'procedure'].forEach((key) => {
+    request[key] = text(ex[key]);
+  });
+  return cancelStep(ctx, { kind: 'cancel', request }, { op: 'create' });
+}
+
+/** The name of the administrator who pressed the button, or the Telegram id when there is no record. */
+function adminName(ctx) {
+  const admin = (ctx.admins || []).find((a) => String(a.telegram_id) === String(ctx.fromId));
+  return admin ? admin.name : String(ctx.fromId);
+}
+
+/** Why the confirmed appointment must not be cancelled any more; empty when it may be. */
+function cancelRefusal(rows, snapshot, now) {
+  const same = (rows || []).filter((row) => /^\d+$/.test(text(row['Номер'])) && Number(text(row['Номер'])) === snapshot.number);
+  if (same.length === 0) return 'запису немає в таблиці';
+  if (same.length > 1) return `номер ${snapshot.number} є в кількох рядках, тому незрозуміло, який скасувати`;
+  const [row] = same;
+  if (text(row['Статус']) === STATUS_CANCELLED) return 'запис уже скасовано';
+  const cells = {
+    'Клієнт': 'client', 'Процедура': 'procedure', 'Лікар': 'doctor', 'Кабінет': 'room', 'Дата': 'date',
+    'Початок': 'start', 'Кінець': 'end',
+  };
+  const changed = Object.keys(cells).filter((column) => text(row[column]) !== snapshot[cells[column]]);
+  if (changed.length > 0) return `запис змінено після підтвердження (${changed.join(', ').toLowerCase()})`;
+  return `${snapshot.date} ${snapshot.start}` < now ? 'запис уже почався' : '';
+}
+
+/** A press of a button of a cancellation draft `id` with the payload `p`. */
+function onCancelCallback(ctx, action, id, index, p) {
+  const stale = { draft: null, reply: say(ctx.chatId, 'Ця кнопка вже не актуальна') };
+  if (action === 'no') {
+    const what = p.chosen ? `\n${describeAppointment(p.chosen)}` : '';
+    return { draft: draftOp('update', id, 'cancelled', p), reply: say(ctx.chatId, `Запис залишається без змін.${what}`) };
+  }
+  if (p.stage !== { cl: 'client', op: 'option', yes: 'confirm' }[action]) return stale;
+  if (action === 'cl') {
+    const client = p.clients[index];
+    return client ? cancelStep(ctx, { ...p, client }, { op: 'update', id }) : stale;
+  }
+  if (action === 'op') {
+    const appointment = p.options[index];
+    return appointment ? cancelConfirmStep(ctx, p, appointment, { op: 'update', id }) : stale;
+  }
+
+  const a = p.chosen;
+  const reason = cancelRefusal(ctx.rows, a, ctx.now);
+  const log = (what, description) => ({
+    'Час': ctx.now, 'Адміністратор': adminName(ctx), 'Дія': what, 'Номер запису': a.number, 'Опис': description,
+  });
+  if (reason) {
+    return {
+      draft: draftOp('update', id, 'refused', p),
+      reply: say(ctx.chatId, `Не вдалося скасувати запис №${a.number}: ${reason}.`),
+      logRow: log('Відхилено', `${oneLine(p)}: ${reason}`),
+    };
+  }
+  return {
+    draft: draftOp('update', id, 'confirmed', p),
+    reply: say(ctx.chatId, `Запис №${a.number} скасовано\n${describeAppointment(a).split('\n').slice(1).join('\n')}`),
+    cancelRow: { 'Номер': a.number, 'Статус': STATUS_CANCELLED },
+    logRow: log(STATUS_CANCELLED, oneLine(p)),
+  };
+}
+
 /** A new request in free text (already extracted by the language model). */
 function onText(ctx, check) {
   const ex = ctx.extracted || {};
+  if (norm(ex.action) === 'cancel') return onCancelText(ctx);
   const v = validateRequest(ex, ctx.procedures, ctx.now);
-  const parsed = [`Клієнт: ${text(ex.client_name) || '—'}`, `Процедура: ${text(ex.procedure) || '—'}`,
-    `Дата: ${text(ex.date) || '—'}`, `Час: ${text(ex.time) || '—'}`, `Лікар: ${text(ex.doctor) || '—'}`].join('\n');
   if (v.missing.length > 0) {
-    return { draft: null, reply: say(ctx.chatId, `Розібрано:\n${parsed}\nНе вистачає: ${v.missing.join(', ')}`) };
+    return { draft: null, reply: say(ctx.chatId, `Розібрано:\n${parsedText(ex)}\nНе вистачає: ${v.missing.join(', ')}`) };
   }
   if (!v.ok) {
     return { draft: null, reply: say(ctx.chatId, v.errors.map((e) => e.message).join('\n')) };
@@ -655,6 +872,8 @@ function onCallback(ctx, check) {
   } catch (e) {
     return { draft: null, reply: say(ctx.chatId, 'Чернетку пошкоджено, повторіть запит') };
   }
+  // Before the booking handling: "Ні" of a cancellation keeps the appointment.
+  if (p.kind === 'cancel') return onCancelCallback(ctx, action, id, Number(indexText), p);
   if (action === 'no') {
     return { draft: draftOp('update', id, 'cancelled', p), reply: say(ctx.chatId, `Запис скасовано: ${oneLine(p)}`) };
   }
@@ -684,8 +903,7 @@ function onCallback(ctx, check) {
   if (action === 'cl') return afterClient(ctx, check, data, p, { op: 'update', id });
   if (action === 'op') return confirmStep(ctx, p, { op: 'update', id });
 
-  const admin = (ctx.admins || []).find((a) => String(a.telegram_id) === String(ctx.fromId));
-  const creator = admin ? admin.name : String(ctx.fromId);
+  const creator = adminName(ctx);
   const appt = {
     date: p.request.date, start: p.request.start, end: p.request.end, doctor: p.chosen.doctor, room: p.chosen.room,
     client: p.client, procedure: p.request.procedure, status: STATUS_CONFIRMED,
@@ -711,25 +929,28 @@ function onCallback(ctx, check) {
  * Decide what to do with one Telegram event. Pure: the workflow reads the inputs and performs the returned effects.
  *
  * @param {object} ctx `chatId`, `fromId` (Telegram ids), either `callback` (button data) with `draft` (the
- *   `drafts` row it names, or undefined) or `extracted` (fields from the language model for a text message);
+ *   `drafts` row it names, or undefined) or `extracted` (fields from the language model for a text message;
+ *   `action: 'cancel'` makes it a cancellation, where `date` and `time` are those of the existing appointment);
  *   `data` (from buildReferenceData, `appointments` replaced here), `procedures` (rows of the `procedures`
  *   table), `rows` (rows of the sheet "Записи"), `admins` (rows of `admins`), `now` (`YYYY-MM-DD HH:MM`).
  * @param {function} check The appointment check, `checkAppointment`.
  * @returns {{draft: object|null, reply: {chatId: *, text: string, buttons: object[][]},
- *   appendRow?: object, logRow?: object}} `draft` is {op: 'create'|'update', id, status, text, payload} or null;
+ *   appendRow?: object, cancelRow?: object, logRow?: object}} `draft` is {op: 'create'|'update', id, status, text, payload} or null;
  *   `reply.buttons` are rows of {text, data} where `{id}` in `data` stands for the draft id; `appendRow` goes to
- *   "Записи" and `logRow` to "Журнал" when present.
+ *   "Записи", `cancelRow` ({'Номер', 'Статус'}) updates the row of "Записи" with that number and `logRow` goes
+ *   to "Журнал" when present.
  * @example
  * const out = handleEvent({ chatId: 1, fromId: 2, extracted: { client_name: 'Петренко', procedure: 'Масаж',
  *   date: '2026-12-08', time: '15:00' }, data, procedures, rows: [], admins: [], now: '2026-12-01 10:00' }, checkAppointment);
  * // out.reply.text starts with "Оберіть варіант:" or "Підтвердити запис?"; nothing is written yet
  * // Without `time` free time is searched: "Коли зручно?", "Оберіть час:", the confirmation or
  * // "Вільного часу немає."
+ * // With `action: 'cancel'`: "Який запис скасувати?", "Скасувати запис?" or "Майбутніх записів не знайдено".
  */
 function handleEvent(ctx, check) {
   return ctx.callback !== undefined ? onCallback(ctx, check) : onText(ctx, check);
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { matchClients, validateRequest, buildOptions, findSlots, readAppointments, nextNumber, toAppointmentRow, handleEvent, COLUMNS };
+  module.exports = { matchClients, validateRequest, buildOptions, findSlots, findCancellable, readAppointments, nextNumber, toAppointmentRow, handleEvent, COLUMNS };
 }

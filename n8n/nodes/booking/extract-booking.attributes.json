@@ -1,6 +1,10 @@
 {
   "attributes": [
     {
+      "name": "action",
+      "description": "\"cancel\" only when the message asks to cancel or delete an existing appointment (скасуй, відміни, видали запис, отмени, удали запись). Moving or rescheduling an appointment to another time (перенеси) is not cancelling. Omit otherwise."
+    },
+    {
       "name": "client_name",
       "description": "Client surname only; a first name goes into client_first_name, never here. ALWAYS convert to the nominative case. Examples: \"Іваненка\" -> \"Іваненко\", \"Іваненка Івана\" -> \"Іваненко\". Omit if absent."
     },
@@ -14,11 +18,11 @@
     },
     {
       "name": "date",
-      "description": "Appointment date as YYYY-MM-DD. Resolve relative words (today, tomorrow, day after tomorrow, weekday names) using today's date from the instructions. Omit if absent."
+      "description": "Appointment date as YYYY-MM-DD; when cancelling, the date of the existing appointment. Resolve relative words (today, tomorrow, day after tomorrow, weekday names) using today's date from the instructions. Omit if absent."
     },
     {
       "name": "time",
-      "description": "Exact appointment start time as HH:mm in 24-hour format. A part of the day (\"ввечері\") or a limit (\"після 16:00\", \"до 14:00\") is not a start time: use day_part, after_time or before_time for those. Omit if absent."
+      "description": "Exact appointment start time as HH:mm in 24-hour format; when cancelling, the start of the existing appointment. A part of the day (\"ввечері\") or a limit (\"після 16:00\", \"до 14:00\") is not a start time: use day_part, after_time or before_time for those. Omit if absent."
     },
     {
       "name": "day_part",

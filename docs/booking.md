@@ -1,8 +1,8 @@
-# Booking bot: book an appointment or find free time
+# Booking bot: book, find free time or cancel an appointment
 
-A Telegram bot for the clinic administrator; nobody else can use it (see "Who may use the bot"). The administrator writes in free text who to book, and for which procedure; the day, the time, a doctor and a duration are optional. With a time, the bot finds a doctor and room that pass the appointment check; without one, it offers free time to choose from. It then shows the booking, and writes it to Google Sheets only after the administrator presses **Так**.
+A Telegram bot for the clinic administrator; nobody else can use it (see "Who may use the bot"). The administrator writes in free text who to book, and for which procedure; the day, the time, a doctor and a duration are optional. With a time, the bot finds a doctor and room that pass the appointment check; without one, it offers free time to choose from. It then shows the booking, and writes it to Google Sheets only after the administrator presses **Так**. The administrator can also ask in free text to cancel an appointment that has not started (see "Cancelling an appointment"); that too happens only after **Так**.
 
-Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor, duration, and a part of the day or an "after" / "before" limit). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
+Only the wording of the message is understood by a language model (it extracts client, procedure, date, time, doctor, duration, a part of the day or an "after" / "before" limit, and whether the message asks to cancel). Every decision about validity and availability is made by plain code that checks the reference data and the appointments already booked. All data used so far is fictional, in a test spreadsheet.
 
 The workflow export is `n8n/booking.workflow.json` (with placeholders instead of ids, see [Setup](#setup)); the logic lives in `n8n/book-appointment.js` (tested with `node --test n8n/`).
 
@@ -25,7 +25,7 @@ A button pressed by such a person changes neither the draft nor the message with
 | You do | Bot does |
 |---|---|
 | Write or press a button without an active record in `admins` | Replies `Доступ лише для адміністраторів. Ваш Telegram id: …` and does nothing else |
-| Send `/start` or `/help` (typed, or picked from the command menu) | Replies with a short help on how to write a request (see "Examples"). No language model, no draft, nothing read or written about appointments, no `⏳ Опрацьовую…` |
+| Send `/start` or `/help` (typed, or picked from the command menu) | Replies with a short help on how to write a request, including a cancellation (see "Examples"). No language model, no draft, nothing read or written about appointments, no `⏳ Опрацьовую…` |
 | Send a complete request, e.g. `Запиши Петренко на масаж 2026-12-07 о 15:00` | Matches the client, finds doctor and room pairs that pass the check, then shows the booking (one pair) or up to 3 options as buttons |
 | Send a request with something missing: no client, no procedure, or a time without a day | Replies `Розібрано: …` with the parsed fields and, for example, `Не вистачає: дата`; nothing is saved |
 | Send a request without a time, e.g. `Запиши Петренко на масаж 2026-12-10` or `Запиши Петренко на масаж` | Searches free time (see "Free time search"). Asks `Коли зручно?` with a button for each part of the day that has free time |
@@ -41,8 +41,9 @@ A button pressed by such a person changes neither the draft nor the message with
 | Name a doctor | Only that doctor is tried. If that doctor cannot take the slot, the bot lists the reasons and never offers another doctor. The reason "процедура не виконується в цьому кабінеті" is shown only when no tried room allows the procedure |
 | Leave the doctor out | Every active doctor who performs the procedure is tried; options are ordered by the doctor's number of appointments that day (fewest first), then by doctor order, then room order |
 | Press an option button | Shows the confirmation: client with phone, procedure, doctor, room, date, start and end time, price, with **Так** / **Ні** |
-| Press **Ні** | Marks the draft `cancelled`; nothing is written |
-| Press **Так** | Reads the appointments again and re-runs the check. If it passes, appends a row to `Записи` and a row to `Журнал` and replies `Запис №N створено …`. If the slot was taken meanwhile, writes nothing to `Записи`, appends a `Відхилено` row to `Журнал` and replies `Не вдалося записати: місце вже недоступне.` with the reasons |
+| Press **Ні** on a new booking | Marks the draft `cancelled`; nothing is written |
+| Press **Так** on a new booking | Reads the appointments again and re-runs the check. If it passes, appends a row to `Записи` and a row to `Журнал` and replies `Запис №N створено …`. If the slot was taken meanwhile, writes nothing to `Записи`, appends a `Відхилено` row to `Журнал` and replies `Не вдалося записати: місце вже недоступне.` with the reasons |
+| Ask to cancel, e.g. `Скасуй запис Петренко на четвер` | Offers the client's appointments that have not started and sets `Статус` to `Скасовано` only after **Так** (see "Cancelling an appointment") |
 | Press a button on a draft that is already handled | Replies `Цей запис уже оброблено (статус: …)`; no second row is written |
 | A row of `Записи` for the requested day cannot be read | Replies `Не можу записати на <дата>: Рядок N аркуша «Записи» не читається (…)`; nothing is written. A search that reaches such a day replies `Не можу шукати вільний час на <дата>: …` and offers nothing |
 | Send any other text message | At once shows `⏳ Опрацьовую…`. The final reply (options, confirmation, refusal) replaces that message by editing it, so one request leaves one message in the chat |
@@ -62,6 +63,20 @@ A search starts when the request has no start time. The client is matched first,
 - **Limits:** `після 16:00` keeps slots that start at 16:00 or later; `до 14:00` keeps slots that end by 14:00.
 - **Slots shown:** up to 8 that do not overlap each other, each with one doctor and room; the weekday and date are on the button when no day was named. A single slot goes straight to the confirmation. To see later times than the ones shown, send the request again with `після …`.
 - A search writes nothing to `Записи` or `Журнал`.
+
+### Cancelling an appointment
+
+Ask in a message; there is no command or button for it. The client is required; a date, a start time, a doctor and a procedure narrow the choice.
+
+- **What is offered:** rows of `Записи` that are not `Скасовано` and have not started yet. The surname (and first name, if given) is matched against the `Клієнт` cells of those rows, so an appointment of a client who has been deactivated since can still be cancelled. Past and started appointments are not offered; cancel them by hand if needed.
+- **Choosing:** namesakes with appointments get one button per client first. Several appointments get one button each, earliest first, at most 8 (the reply then says to name a day). A single one goes straight to the confirmation `Скасувати запис?` with **Так** / **Ні**.
+- **Ні:** the appointment stays; nothing is written to the sheets.
+- **Так:** the bot reads `Записи` again. It cancels only when exactly one row has that number and the row is not cancelled, still has the same client, procedure, doctor, room, date, start and end, and has not started. It sets only `Статус` to `Скасовано`, appends a `Скасовано` row to `Журнал` and replies `Запис №N скасовано`. Otherwise `Записи` is left as it is, the reply says why and a `Відхилено` row goes to `Журнал`.
+- **Unreadable rows:** a row that is not cancelled, cannot be read, is dated today or later (or has an unreadable date) and has the client's name or an empty `Клієнт` is named in the reply; the readable appointments are still offered.
+- **Nothing to cancel:** `Майбутніх записів не знайдено` with the client and the conditions used. A message without a client gets `Не вистачає: клієнт`.
+- Moving an appointment is not supported. A message such as `перенеси …` does not cancel anything: it is treated as a booking request, so confirming its result adds a **second** appointment and the old one stays. To move an appointment, cancel it and book again.
+
+A cancelled appointment no longer occupies its client, doctor or room.
 
 ### Examples
 
@@ -87,12 +102,15 @@ Help, the same reply for `/start` and `/help`:
 Можна назвати лікаря та тривалість, а якщо є однофамільці, то й ім’я клієнта:
 Запиши Петренко Марію до Коваля на масаж у понеділок о 15:00 на 30 хвилин
 
-Годину вказуйте разом із днем. Замість «завтра» чи дня тижня можна написати дату.
-Я перевірю лікаря та кабінет і покажу варіанти. Запис з’явиться лише після кнопки «Так».
+Щоб скасувати запис, напишіть, чий він. Можна додати день, годину, лікаря чи процедуру:
+Скасуй запис Петренко на четвер
+
+Для нового запису годину вказуйте разом із днем. Замість «завтра» чи дня тижня можна написати дату.
+Я перевірю лікаря та кабінет і покажу варіанти. Запис з’явиться чи скасується лише після кнопки «Так».
 Клієнт уже має бути в списку клієнтів: нових я не створюю.
 ```
 
-A command counts only at the start of the message (`/help`, `/Help`, `/start <anything>`, `/help@botname`). A text that merely contains `/help` further on, or another command such as `/cancel`, is treated as a booking request.
+A command counts only at the start of the message (`/help`, `/Help`, `/start <anything>`, `/help@botname`). A text that merely contains `/help` further on, or another command such as `/cancel`, is treated as a booking or cancellation request.
 
 Request with no doctor named; the bot offers options:
 
@@ -250,7 +268,52 @@ Confirmed and written:
 Ціна: 800 грн
 ```
 
-The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`) with an empty `Записи`; the replies shown are the texts the workflow produced in the tests below, except the free time search replies, the busy-doctor reply and the client-already-booked reply, which were produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
+Cancelling (sent on 2026-12-01 at 10:00; `Записи` holds №1 on 2026-12-07 15:00 and №2 on 2026-12-10 18:00 for this client):
+
+```
+Скасуй запис Петренко
+
+Який запис скасувати?
+Клієнт: Петренко Марія · +380 50 000 00 03
+[ Пн 07.12 15:00 · Масаж, Коваль ]
+[ Чт 10.12 18:00 · Масаж, Бондар ]
+
+                      <- after the second button
+Скасувати запис?
+Запис №2
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Лікар: Бондар, Кабінет 1
+Дата: 2026-12-10, 18:00-19:00
+Ціна: 800 грн
+[ Так ] [ Ні ]
+
+                      <- after "Так"
+Запис №2 скасовано
+Клієнт: Петренко Марія · +380 50 000 00 03
+Процедура: Масаж
+Лікар: Бондар, Кабінет 1
+Дата: 2026-12-10, 18:00-19:00
+Ціна: 800 грн
+```
+
+After **Ні** the same lines follow `Запис залишається без змін.`. If the row was cancelled by hand before **Так**:
+
+```
+Не вдалося скасувати запис №2: запис уже скасовано.
+```
+
+Nothing to cancel on that day:
+
+```
+Скасуй запис Петренко на 2026-12-08
+
+Майбутніх записів не знайдено
+Клієнт: Петренко
+Дата: 2026-12-08
+```
+
+The examples above use the fictional seed data (`n8n/seed/reference-data.seed.json`) with an empty `Записи` unless an example says otherwise; the replies shown are the texts the workflow produced in the tests below, except the cancellation replies, the free time search replies, the busy-doctor reply and the client-already-booked reply, which were produced by running `n8n/book-appointment.js` locally, and the help reply, which is the text of the `Send help` node.
 
 ## How it works
 
@@ -269,8 +332,9 @@ Telegram Trigger (message + callback_query)
                                                                 v
   Get clients ... Get admins (10 Data Tables) -> Get appointments (sheet "Записи") -> Decide
   Decide -> Appointment row? -- yes -> Append appointment -> Append log -> Draft change?
-                              \- no  -> Log row? -- yes -> Append log -> Draft change?
-                                                \- no  -> Draft change?
+                              \- no  -> Cancel row? -- yes -> Cancel appointment -> Append log -> Draft change?
+                                                   \- no  -> Log row? -- yes -> Append log -> Draft change?
+                                                                     \- no  -> Draft change?
   Draft change? -- yes -> New draft? -- yes -> Insert draft -> Build message
                                       \- no  -> Update draft -> Build message
                 \- no  -> Build message
@@ -288,16 +352,18 @@ Telegram Trigger (message + callback_query)
 - `Help command?` matches the message text against `^/(start|help)(@\w+)?(\s|$)`, ignoring case. It comes after the access check, so a stranger who sends `/help` gets only the refusal. The help text is in `send-help.text.txt`.
 - The nine `Edit *` reply nodes have **Retry On Fail** (3 tries, 1000 ms). `Already edited?` is true when Telegram answers `message is not modified`, which means an earlier try changed the message although its answer was lost.
 - `Resent?` is true only when `Resend as new` ran, and `Delete progress` runs after the new message was sent: if sending fails, nothing is deleted. A refused deletion is ignored and the execution still succeeds.
+- `Extract booking` also returns `action` = `cancel` when the message asks to cancel; `handleEvent` then looks for appointments (`findCancellable`) instead of booking, with `date` and `time` meaning those of the existing appointment. The draft payload is marked `kind: 'cancel'`, keeps a copy of the chosen row to compare with after **Так**, and uses the same `cl`, `op`, `yes` and `no` buttons.
+- `Cancel appointment` finds the row by `Номер` (not by its position, so sorting or deleting rows cannot redirect the write) and writes only `Статус`. Google Sheets gives no lock, as for booking.
 - A request without `time` goes to the search in `handleEvent` (`findSlots`): every half-hour start is run through the same `buildOptions` and appointment check as a booking at a given time. The extractor returns the part of the day and the limits as separate fields (`day_part`, `after_time`, `before_time`); they are ignored when a time is given.
 - `Check access` is a Code node built from `check-access.src.js` and the module `n8n/access.js`. `Get access list` and `Check access` stop the execution on an error, so a failed read lets nobody in. The refusal text is in `send-refusal.text.txt`.
-- `Decide` is a Code node that holds `buildReferenceData`, `checkAppointment` and `handleEvent` (the files `n8n/reference-data.js`, `n8n/check-appointment.js` and `n8n/book-appointment.js` with comments removed). It writes nothing; it returns the reply, the draft change and the rows to append.
+- `Decide` is a Code node that holds `buildReferenceData`, `checkAppointment` and `handleEvent` (the files `n8n/reference-data.js`, `n8n/check-appointment.js` and `n8n/book-appointment.js` with comments removed). It writes nothing; it returns the reply, the draft change, the rows to append and the row to cancel.
 - All logic of the workflow is also kept in files under `n8n/nodes/booking/`, so it can be read and debugged outside n8n (a line number in an n8n error is the line in the file):
   - `decide.js` (`Decide`) and `build-message.js` (`Build message`): exactly the code in the nodes. `decide.js` is built from `decide.src.js` plus the modules `reference-data.js`, `check-appointment.js` and `book-appointment.js` (comments kept); the `Check` node of the reference-data workflow is `n8n/nodes/reference-data-check/check.js`, built from `check.src.js`.
   - `extract-booking.prompt.txt` and `extract-booking.attributes.json`: the prompt and the fields of the `Extract booking` node.
   - `expressions.md`: every expression of the other nodes (which field each node reads), generated.
   - After editing a module run `node n8n/sync-code-nodes.js --build`, then `--apply` to put the files into the workflow exports. After editing a node in n8n run `--write` to refresh the files. `node n8n/sync-code-nodes.js` without arguments checks that everything matches (also part of `node --test n8n/`).
-- The sheet rows are written before the draft is marked `confirmed`, so a failed write leaves the draft `pending` and the button can be pressed again.
-- The draft (`drafts` table) keeps the whole state of a pending booking in `payload`; buttons carry only the draft id and an index (`cl:<id>:<n>` client, `pd:<id>:<n>` part of the day, `op:<id>:<n>` option or free slot, `yes:<id>`, `no:<id>`).
+- The sheets are written before the draft is marked `confirmed`, so a failed write leaves the draft `pending` and the button can be pressed again.
+- The draft (`drafts` table) keeps the whole state of a pending booking or cancellation in `payload`; buttons carry only the draft id and an index (`cl:<id>:<n>` client, `pd:<id>:<n>` part of the day, `op:<id>:<n>` option, free slot or appointment to cancel, `yes:<id>`, `no:<id>`).
 - The Telegram node cannot build a keyboard of variable size, so `Keyboard layout` picks one of several Send nodes by the number of buttons (up to 8 client or slot buttons).
 - Dates in `Записи` are plain text `YYYY-MM-DD`, times `HH:MM`. The workflow is set to the `Europe/Kyiv` time zone.
 
@@ -309,7 +375,7 @@ Telegram Trigger (message + callback_query)
    - `Записи`: Номер, Дата, Початок, Кінець, Лікар, Кабінет, Клієнт, Процедура, Ціна, Статус, Створив, Створено. Format the date, start, end and created columns as **Plain text** (Format → Number → Plain text), or Sheets may convert a hand-typed value and the bot will report that row as unreadable.
    - `Журнал`: Час, Адміністратор, Дія, Номер запису, Опис.
 
-   To cancel an appointment by hand, set its `Статус` to `Скасовано`; the bot then ignores the row.
+   The bot cancels an appointment that has not started on request (see [Cancelling an appointment](#cancelling-an-appointment)). To cancel one by hand (for example a past one), set its `Статус` to `Скасовано`; the bot then ignores the row.
 4. Give the project the ids of your n8n. The committed exports hold placeholders such as `REPLACE_WITH_YOUR_DRAFTS_TABLE`; the values live in `.env`, which git ignores. Copy the template and fill in every line:
 
    ```bash
@@ -358,7 +424,7 @@ The administrator's name in `Створив` comes from the `admins` table (matc
 
 ## Not covered yet
 
-- Rescheduling, cancelling through the bot, and creating clients through the bot.
+- Rescheduling, cancelling several appointments at once or a past one, and creating clients through the bot.
 - In the search: a "show more" button, a date range such as "this week", and offering other times when a given time is taken.
 - Roles among administrators: in a shared chat any administrator can press the buttons of another one's request.
 - Two administrators confirming the same slot at the same moment: the second check narrows the window to the gap between the read and the write, but Google Sheets gives no lock.
@@ -489,7 +555,7 @@ Not run live: a fully booked day (covered by the unit tests; it replies like the
 
 | Scenario | Result |
 |---|---|
-| `/help` after importing the workflow (285) | The reply read from the execution is the help text shown in "Examples"; the run ends at `Send help` |
+| `/help` after importing the workflow (285) | The reply read from the execution is the help text of that time (before cancelling was added to it); the run ends at `Send help` |
 
 A request with a client's first name (`Запиши Петренко Марію на масаж у четвер`) was run live on 2026-12-04: the model returned the surname alone in one run and `Петренко Марія` as the surname in another, which then got "not found". The matching now accepts both; After the fix and the narrower field description the same request ran to a pressed **Ні** (executions 292 to 294): the model returned the two names separately and the client was matched. The case where it still returns both words as the surname is covered by the unit tests only.
 
@@ -506,3 +572,30 @@ Run by the owner in Telegram after importing the workflow; the replies, offered 
 
 Not run live: an appointment of the client added between the confirmation and **Так**, a cancelled appointment and a namesake; they are covered by the unit tests.
 
+### Live run of cancelling (2026-12-04)
+
+Run by the owner in Telegram after importing the workflow; the replies, extracted fields and rows below were read from the n8n executions (315-328). All messages are about Петренко.
+
+| Scenario | Result |
+|---|---|
+| Russian wording: `Отмени запись Петренко на четверг` (315) | `action` = `cancel`, date 2026-12-10; six appointment buttons, earliest first |
+| The last button, then **Так** (316, 317) | Confirmation of №17, then `Запис №17 скасовано`; a `Скасовано` row goes to `Журнал`. In the `Записи` rows read before (317) and after (328), only `Статус` of №17 differs |
+| `Перенеси запис Петренко` (318) | No `action`; treated as a booking: `Не вистачає: процедура`. Nothing cancelled |
+| `Перенеси запис Петренко масаж з четверга на …` (319-323) | No `action`; treated as a booking for the new day. For `понеділок` the bot offered free time and after **Так** created `Запис №23`; the Thursday appointments stayed |
+| A new booking on the day of the cancelled appointment (325-328) | `Запис №24 створено` (13:00-14:00, not the freed 19:00) |
+
+The scenarios this run left open (**Ні**, one matching appointment, booking exactly the freed time) were run the next day, see below.
+
+### Live run of cancelling, remaining scenarios (2026-12-05)
+
+Run by the owner in Telegram; the replies and rows below were read from the n8n executions (329-348). The spreadsheet itself was not compared by hand.
+
+| Scenario | Result |
+|---|---|
+| A day and a time that match one appointment of Петренко (329, 330) | No list: `Скасувати запис?` for №23 at once; **Так**: `Запис №23 скасовано` |
+| Booking exactly the time of №17, cancelled the day before: massage on 2026-12-10 19:00 (331-333) | Бондар offered in both massage rooms; `Запис №25` created in the room №17 had held |
+| **Ні** on a cancellation (334, 335; 342) | `Запис залишається без змін.`; no row to cancel and no log row |
+| `Скасуй запис Мельник` with two future appointments, the first button, **Так** (343-345) | `Запис №26 скасовано`, a `Скасовано` row for `Журнал`; in the `Записи` rows read before (345) and after (346), only `Статус` of №26 differs |
+| The request that created №26, repeated after its cancellation (346-348) | Both rooms offered again, including the freed one; `Запис №27 створено` for the same time, in the other room |
+
+Not run live: a client who has only one future appointment and is asked about without a day (one appointment left after narrowing by day and time was run), and a refused **Так** on a cancellation; both are covered by the unit tests.

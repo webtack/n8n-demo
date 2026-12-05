@@ -320,3 +320,146 @@ test('search: an unreadable row names the row and offers nothing', () => {
   assert.equal(later.draft, null);
   assert.match(later.reply.text, /Рядок 2/);
 });
+
+// ---- cancelling (capability appointment-cancellation) ----
+
+const PETRENKO = 'Петренко Марія · +380 50 000 00 03';
+const IVAN2 = 'Іваненко Іван · +380 67 000 00 02';
+const THU = '2026-12-10';
+/** A request to cancel, by default only the client is named. */
+const cancel = (o = {}) => ({ extracted: { action: 'cancel', client_name: 'Петренко', ...o } });
+/** A sheet row of Петренко. */
+const booked = (o = {}, raw = {}) => sheetRow({ client: PETRENKO, ...o }, raw);
+
+test('cancel: without a client or with a bad date or time nothing is offered', () => {
+  const noClient = run({ ...cancel({ client_name: '', date: THU }), rows: [booked()] });
+  assert.equal(noClient.draft, null);
+  assert.match(noClient.reply.text, /^Розібрано:[\s\S]*Дата: 2026-12-10[\s\S]*Не вистачає: клієнт$/);
+  assert.equal(run(cancel({ date: '2026-02-30' })).reply.text, 'Некоректна дата «2026-02-30»');
+  assert.equal(run(cancel({ time: '25:00' })).reply.text, 'Некоректний час «25:00»');
+});
+
+test('cancel: nothing found names the client and the conditions, no draft', () => {
+  const out = run({ ...cancel({ date: THU }), rows: [booked(), booked({ number: 2, date: THU }, { 'Статус': 'Скасовано' })] });
+  assert.equal(out.draft, null);
+  assert.equal(out.reply.text, 'Майбутніх записів не знайдено\nКлієнт: Петренко\nДата: 2026-12-10');
+});
+
+test('cancel: one appointment goes to the confirmation, nothing written', () => {
+  const out = run({ ...cancel({ date: THU }), rows: [booked(), booked({ number: 2, date: THU })] });
+  assert.equal(out.draft.op, 'create');
+  assert.equal(out.reply.text, [
+    'Скасувати запис?', 'Запис №2', `Клієнт: ${PETRENKO}`, 'Процедура: Масаж', 'Лікар: Коваль, Кабінет 1',
+    'Дата: 2026-12-10, 15:00-16:00', 'Ціна: 800 грн',
+  ].join('\n'));
+  assert.deepEqual(out.reply.buttons[0].map((b) => b.data), ['yes:{id}', 'no:{id}']);
+  assert.equal(out.appendRow, undefined);
+  assert.equal(out.cancelRow, undefined);
+  assert.equal(out.logRow, undefined);
+});
+
+test('cancel: several appointments give buttons, earliest first, then the confirmation', () => {
+  const rows = [booked({ number: 3, date: THU }), booked({ number: 1 }), booked({ number: 2, date: '2026-12-08' })];
+  const out = run({ ...cancel(), rows });
+  assert.match(out.reply.text, /^Який запис скасувати\?\nКлієнт: Петренко/);
+  assert.deepEqual(labels(out), [
+    'Пн 07.12 15:00 · Масаж, Коваль', 'Вт 08.12 15:00 · Масаж, Коваль', 'Чт 10.12 15:00 · Масаж, Коваль',
+  ]);
+  const confirm = press(out, 'op:7:1', { rows });
+  assert.equal(confirm.draft.op, 'update');
+  assert.match(confirm.reply.text, /^Скасувати запис\?\nЗапис №2\n/);
+  assert.match(press(out, 'op:7:9').reply.text, /не актуальна/);
+  assert.match(press(out, 'yes:7').reply.text, /не актуальна/);
+  assert.match(press(out, 'pd:7:0').reply.text, /не актуальна/);
+});
+
+test('cancel: more than eight appointments, only the nearest are shown', () => {
+  const rows = Array.from({ length: 9 }, (_, n) => booked({ number: n + 1, date: `2026-12-${String(n + 10)}` }));
+  const out = run({ ...cancel(), rows });
+  assert.equal(out.reply.buttons.length, 8);
+  assert.match(out.reply.text, /Показано лише найближчі 8\. Щоб побачити інші, назвіть день\./);
+});
+
+test('cancel: namesakes with appointments are asked first', () => {
+  const rows = [sheetRow({ number: 1 }), sheetRow({ number: 2, client: IVAN2, date: THU })];
+  const out = run({ ...cancel({ client_name: 'Іваненко' }), rows });
+  assert.match(out.reply.text, /Кого саме\?/);
+  assert.deepEqual(labels(out), [IVAN1, IVAN2]);
+  const picked = press(out, 'cl:7:1', { rows });
+  assert.match(picked.reply.text, /Запис №2/);
+  const gone = press(out, 'cl:7:1', { rows: [sheetRow({ number: 1 })] });
+  assert.equal(gone.draft.status, 'cancelled');
+  assert.match(gone.reply.text, /^Майбутніх записів не знайдено/);
+  assert.match(press(out, 'cl:7:5', { rows }).reply.text, /не актуальна/);
+});
+
+test('cancel: unreadable rows are named and the readable ones still offered', () => {
+  const broken = booked({ number: 2, date: THU }, { 'Початок': 'зранку' });
+  const one = run({ ...cancel(), rows: [booked(), broken] });
+  assert.match(one.reply.text, /^Скасувати запис\?[\s\S]*\nРядок 3 аркуша «Записи» не читається \(початок\)$/);
+  const none = run({ ...cancel(), rows: [broken] });
+  assert.equal(none.draft, null);
+  assert.match(none.reply.text, /не знайдено[\s\S]*Рядок 2/);
+});
+
+/** The draft at the confirmation of cancelling appointment №2 of Петренко. */
+function cancelDraft() {
+  return stored(run({ ...cancel(), rows: [booked({ number: 2 })] }));
+}
+const yes = (rows, extra = {}) => run({ callback: 'yes:7', draft: cancelDraft(), rows, ...extra });
+
+test('cancel: "Ні" keeps the appointment and does not say it was cancelled', () => {
+  const out = run({ callback: 'no:7', draft: cancelDraft(), rows: [booked({ number: 2 })] });
+  assert.equal(out.draft.status, 'cancelled');
+  assert.match(out.reply.text, /^Запис залишається без змін\.\nЗапис №2/);
+  assert.doesNotMatch(out.reply.text, /скасовано/i);
+  assert.equal(out.cancelRow, undefined);
+  assert.equal(out.logRow, undefined);
+});
+
+test('cancel: "Так" sets only the status and logs it', () => {
+  const out = yes([booked({ number: 1, date: THU }), booked({ number: 2 })]);
+  assert.equal(out.draft.status, 'confirmed');
+  assert.deepEqual(out.cancelRow, { 'Номер': 2, 'Статус': 'Скасовано' });
+  assert.equal(out.appendRow, undefined);
+  assert.deepEqual(out.logRow, {
+    'Час': NOW, 'Адміністратор': 'Тест Адмін А', 'Дія': 'Скасовано', 'Номер запису': 2,
+    'Опис': `Скасування: №2, ${PETRENKO}, Масаж, ${MON} 15:00, Коваль`,
+  });
+  assert.match(out.reply.text, /^Запис №2 скасовано\nКлієнт: Петренко/);
+});
+
+test('cancel: "Так" is refused and logged when the row is not the confirmed one any more', () => {
+  const cases = [
+    [[booked({ number: 2, start: '16:00', end: '17:00' })], {}, /запис змінено після підтвердження \(початок, кінець\)/],
+    [[booked({ number: 2, doctor: 'Бондар' })], {}, /змінено після підтвердження \(лікар\)/],
+    [[booked({ number: 2 }, { 'Статус': 'Скасовано' })], {}, /уже скасовано/],
+    [[booked({ number: 2 })], { now: `${MON} 15:01` }, /уже почався/],
+    [[booked({ number: 3 })], {}, /немає в таблиці/],
+    [[booked({ number: 2 }), booked({ number: 2, date: THU })], {}, /номер 2 є в кількох рядках/],
+  ];
+  for (const [rows, extra, reason] of cases) {
+    const out = yes(rows, extra);
+    assert.equal(out.cancelRow, undefined, String(reason));
+    assert.equal(out.draft.status, 'refused');
+    assert.equal(out.logRow['Дія'], 'Відхилено');
+    assert.equal(out.logRow['Номер запису'], 2);
+    assert.match(out.logRow['Опис'], reason);
+    assert.match(out.reply.text, /^Не вдалося скасувати запис №2: /);
+    assert.match(out.reply.text, reason);
+  }
+});
+
+test('cancel: a handled draft writes nothing again', () => {
+  const out = run({ callback: 'yes:7', draft: { ...cancelDraft(), status: 'confirmed' }, rows: [booked({ number: 2 })] });
+  assert.equal(out.cancelRow, undefined);
+  assert.equal(out.draft, null);
+  assert.match(out.reply.text, /уже оброблено/);
+});
+
+test('cancel: the cancelled time can be booked again', () => {
+  const row = booked({ number: 2 });
+  const done = yes([row]);
+  const out = run({ ...ask({ doctor: 'Коваль' }), rows: [{ ...row, ...done.cancelRow }] });
+  assert.match(out.reply.text, /Оберіть варіант/);
+});

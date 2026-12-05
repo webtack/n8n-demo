@@ -1,4 +1,6 @@
 // Booking decision: normalise the tables, read the sheet rows and let handleEvent decide. Writes nothing.
+// `appendRow`, `cancelRow` (the status update of a cancellation) and `logRow` are null when there is nothing
+// to write; the `has*` flags drive the IF nodes after this one.
 // Bundled modules (see `node n8n/sync-code-nodes.js --build`); the code below the includes is this node's own.
 // @include reference-data.js buildReferenceData
 // @include check-appointment.js checkAppointment
@@ -29,9 +31,11 @@ return [{ json: {
   buttons: out.reply.buttons,
   draft: out.draft,
   appendRow: out.appendRow || null,
+  cancelRow: out.cancelRow || null,
   logRow: out.logRow || null,
   hasDraft: out.draft !== null,
   isCreate: out.draft !== null && out.draft.op === 'create',
   hasAppend: Boolean(out.appendRow),
+  hasCancel: Boolean(out.cancelRow),
   hasLog: Boolean(out.logRow),
 } }];

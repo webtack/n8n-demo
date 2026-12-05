@@ -1,6 +1,6 @@
 # Clinic booking bot (n8n + Telegram)
 
-A Telegram bot that lets a clinic administrator book an appointment by writing one sentence. The bot finds a doctor and a room that are really available, shows the booking, and writes it to Google Sheets only after the administrator confirms it.
+A Telegram bot that lets a clinic administrator book or cancel an appointment by writing one sentence. The bot finds a doctor and a room that are really available, shows the booking, and writes it to Google Sheets only after the administrator confirms it.
 
 It is a tool for the administrator, not self-booking for clients. **All names, phones and appointments in this repository are fictional.**
 
@@ -38,9 +38,15 @@ When the time is not known yet, the administrator leaves it out ("Book Petrenko 
 [ Зранку ]  [ Після обіду ]  [ Ввечері ]          (morning, afternoon, evening)
 ```
 
+An appointment that has not started can be cancelled the same way ("Cancel Petrenko's appointment on Thursday"); the bot shows it and cancels only after **Так**:
+
+```
+Скасуй запис Петренко на четвер
+```
+
 ## The model reads, the code decides
 
-A language model only turns the message into fields: client, procedure, date, time (or a part of the day), doctor and duration. Whether the appointment is possible is decided by plain JavaScript with tests.
+A language model only turns the message into fields: client, procedure, date, time (or a part of the day), doctor, duration and whether it asks to cancel. Whether the appointment is possible is decided by plain JavaScript with tests.
 
 | Done by the language model | Done by code |
 |---|---|
@@ -100,7 +106,7 @@ node n8n/workflow-ids.js  # writes n8n/*.workflow.local.json
 
 ## Known limitations
 
-- Rescheduling, cancelling and creating clients through the bot are not built.
+- Rescheduling and creating clients through the bot are not built.
 - Google Sheets gives no lock: two confirmations at the same moment can still both be written.
 - The message text, including the client's name, is sent to the language model provider. This needs a decision before real client data is used.
 - The model can misread a message. The confirmation shows the full date and time before anything is written.

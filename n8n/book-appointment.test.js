@@ -7,7 +7,7 @@ const seed = require('./seed/reference-data.seed.json');
 const { buildReferenceData } = require('./reference-data.js');
 const { checkAppointment } = require('./check-appointment.js');
 const {
-  matchClients, validateRequest, buildOptions, findSlots, readAppointments, nextNumber, toAppointmentRow, handleEvent,
+  matchClients, validateRequest, buildOptions, findSlots, findCancellable, readAppointments, nextNumber, toAppointmentRow, handleEvent,
 } = require('./book-appointment.js');
 
 const MON = '2026-12-07'; // a Monday
@@ -420,4 +420,66 @@ test('"Так": the client was booked meanwhile, so only a log row is written', 
   assert.equal(out.logRow['Дія'], 'Відхилено');
   assert.match(out.logRow['Опис'], /Помилка: клієнт уже записаний на цей час/);
   assert.match(out.reply.text, /Помилка: клієнт уже записаний на цей час/);
+});
+
+// ---- findCancellable (capability appointment-cancellation) ----
+
+/** A row of Іваненко; `o` overrides sheet cells. */
+const own = (o = {}) => row({ 'Клієнт': IVAN1, ...o });
+const cancellable = (rows, o = {}, now = NOW) => findCancellable(rows, { client_name: 'Іваненко', ...o }, now);
+const numbers = (r) => r.appointments.map((a) => a.number);
+
+test('findCancellable: past and cancelled appointments are left out, a start equal to now is kept', () => {
+  const rows = [
+    own({ 'Номер': '1', 'Дата': '2026-12-01', 'Початок': '09:00' }),
+    own({ 'Номер': '2', 'Дата': '2026-12-01', 'Початок': '10:00' }),
+    own({ 'Номер': '3', 'Статус': 'Скасовано' }),
+    row({ 'Номер': '4' }),
+  ];
+  assert.deepEqual(numbers(cancellable(rows)), [2]);
+});
+
+test('findCancellable: snapshot of the row, earliest first', () => {
+  const r = cancellable([own({ 'Номер': '2', 'Дата': '2026-12-10' }), own({ 'Номер': '1' })]);
+  assert.deepEqual(numbers(r), [1, 2]);
+  assert.deepEqual(r.appointments[0], {
+    number: 1, client: IVAN1, procedure: 'Масаж', doctor: 'Коваль', room: 'Кабінет 1', date: MON,
+    start: '10:00', end: '11:00', price: '800',
+  });
+});
+
+test('findCancellable: date, time, doctor and procedure narrow the choice', () => {
+  const rows = [
+    own({ 'Номер': '1' }),
+    own({ 'Номер': '2', 'Дата': '2026-12-10' }),
+    own({ 'Номер': '3', 'Початок': '15:00', 'Кінець': '16:00' }),
+    own({ 'Номер': '4', 'Лікар': 'Бондар' }),
+    own({ 'Номер': '5', 'Процедура': 'Пілінг' }),
+  ];
+  assert.deepEqual(numbers(cancellable(rows, { date: '2026-12-10' })), [2]);
+  assert.deepEqual(numbers(cancellable(rows, { time: '15:00' })), [3]);
+  assert.deepEqual(numbers(cancellable(rows, { doctor: 'бондар' })), [4]);
+  assert.deepEqual(numbers(cancellable(rows, { procedure: 'пілінг' })), [5]);
+});
+
+test('findCancellable: the client is matched against the sheet, so a deactivated one is found', () => {
+  const label = 'Тестовий Іван · +380 50 000 00 99';
+  const rows = [row({ 'Клієнт': label })];
+  assert.equal(findCancellable(rows, { client_name: 'тестовий' }, NOW).appointments[0].client, label);
+  assert.deepEqual(findCancellable(rows, { client_name: 'Тестовий', client_first_name: 'Олена' }, NOW).appointments, []);
+});
+
+test('findCancellable: unreadable rows that could be the client\'s are reported, others are not', () => {
+  const rows = [
+    own({ 'Номер': '1' }),
+    own({ 'Номер': '2', 'Початок': 'зранку' }), // row 3
+    own({ 'Номер': '3', 'Дата': '7.12' }), // row 4
+    row({ 'Номер': '4', 'Клієнт': '' }), // row 5
+    row({ 'Номер': '5', 'Початок': 'зранку' }), // another client
+    own({ 'Номер': '6', 'Дата': '2026-11-30', 'Початок': 'зранку' }), // past day
+    own({ 'Номер': '7', 'Початок': 'зранку', 'Статус': 'Скасовано' }),
+  ];
+  const r = cancellable(rows);
+  assert.deepEqual(numbers(r), [1]);
+  assert.deepEqual(r.problems.map((x) => x.row), [3, 4, 5]);
 });
